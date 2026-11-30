@@ -5,7 +5,8 @@ defined( 'ABSPATH' ) || exit;
 class OAT_Action_Approve {
     /**
      * Whether a Coordinator step that belongs to several offices still lacks an approval from one of them. An approval counts
-     * for every office whose Coordinator role the approver holds; the Archivist's oversight approval counts for all.
+     * for every office whose Coordinator role the approver holds; the Archivist's oversight approval counts for all. The
+     * Archivist's own office is left out: nobody holds a Coordinator role for it.
      *
      * @param object     $entry       The entry object.
      * @param string     $step        The step approved.
@@ -16,7 +17,8 @@ class OAT_Action_Approve {
         if ( ! $step_config || empty( $step_config['assignee_role'] ) || false === strpos( $step_config['assignee_role'], '{coordinator_genre}' ) ) {
             return false;
         }
-        $offices = OAT_Workflow_Engine::coordinator_offices( $entry );
+        // The Archivist's own office has no Coordinator role to approve with and reviews at the next step, so it is never waited on here.
+        $offices = array_values( array_diff( OAT_Workflow_Engine::coordinator_offices( $entry ), array( 'archivist' ) ) );
         if ( count( $offices ) < 2 ) {
             return false;
         }
