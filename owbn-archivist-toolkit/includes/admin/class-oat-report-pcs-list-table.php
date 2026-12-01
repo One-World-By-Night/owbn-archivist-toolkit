@@ -12,6 +12,13 @@ class OAT_Report_PCs_List_Table extends WP_List_Table {
 	private $pc_npc;
 	private $scope;
 
+	/**
+	 * Account flags per character id (owc_oat_registry_account_flags()), when owbn-archivist is active.
+	 *
+	 * @var array
+	 */
+	private $account_flags = array();
+
 	public function __construct( $args = array() ) {
 		$this->status_filter = $args['status_filter'] ?? '';
 		$this->pc_npc        = $args['pc_npc'] ?? 'pc';
@@ -25,7 +32,7 @@ class OAT_Report_PCs_List_Table extends WP_List_Table {
 
 	public function get_columns() {
 		return array(
-			'player_name'       => 'Player',
+			'player_name'       => 'Player Name',
 			'character_name'    => 'Character',
 			'chronicle_slug'    => 'Chronicle',
 			'creature_genre'    => 'Genre',
@@ -100,6 +107,16 @@ class OAT_Report_PCs_List_Table extends WP_List_Table {
 		$this->items = OAT_Report_Query::get_pcs( $args );
 		$total       = OAT_Report_Query::count_pcs( $args );
 
+		$this->account_flags = array();
+		if ( $this->items && function_exists( 'owc_oat_registry_account_flags' ) ) {
+			$rows = array_map( function ( $item ) {
+				return (array) $item;
+			}, $this->items );
+			foreach ( owc_oat_registry_account_flags( $rows ) as $row ) {
+				$this->account_flags[ (int) $row['id'] ] = $row;
+			}
+		}
+
 		$this->set_pagination_args( array(
 			'total_items' => $total,
 			'per_page'    => $per_page,
@@ -115,8 +132,11 @@ class OAT_Report_PCs_List_Table extends WP_List_Table {
 	public function column_default( $item, $column_name ) {
 		switch ( $column_name ) {
 			case 'player_name':
-				$url = admin_url( 'admin.php?page=oat-reports&tab=all-pcs&s=' . urlencode( $item->player_name ) );
-				return '<a href="' . esc_url( $url ) . '">' . esc_html( $item->player_name ?: '(unknown)' ) . '</a>';
+				$url  = admin_url( 'admin.php?page=oat-reports&tab=all-pcs&s=' . urlencode( $item->player_name ) );
+				$mark = ( isset( $this->account_flags[ (int) $item->id ] ) && function_exists( 'owc_oat_account_mark_html' ) )
+					? owc_oat_account_mark_html( $this->account_flags[ (int) $item->id ] )
+					: '';
+				return $mark . '<a href="' . esc_url( $url ) . '">' . esc_html( $item->player_name ?: '(unknown)' ) . '</a>';
 			case 'character_name':
 				$url = home_url( '/oat-registry-detail/?character_id=' . $item->id );
 				return '<a href="' . esc_url( $url ) . '" target="_blank">' . esc_html( $item->character_name ) . '</a>';

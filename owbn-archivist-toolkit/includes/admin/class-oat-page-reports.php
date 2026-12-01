@@ -379,6 +379,10 @@ class OAT_Page_Reports {
 			$list_table->prepare_items();
 		}
 
+		if ( $list_table instanceof OAT_Report_PCs_List_Table && function_exists( 'owc_oat_enqueue_account_modal' ) ) {
+			owc_oat_enqueue_account_modal();
+		}
+
 		include OAT_PLUGIN_DIR . 'templates/admin/reports.php';
 	}
 

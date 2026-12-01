@@ -287,7 +287,8 @@ class OAT_Report_Query {
 		$sql = "SELECT c.id, c.player_name, c.player_email, c.character_name,
 		               c.chronicle_slug, c.creature_genre, c.creature_type,
 		               c.creature_sub_type, c.creature_variant,
-		               c.status, COUNT(DISTINCT e.id) AS ru_count
+		               c.status, c.wp_user_id, c.pc_npc, c.npc_type, c.npc_coordinator,
+		               COUNT(DISTINCT e.id) AS ru_count
 		        FROM {$ct} c
 		        LEFT JOIN {$et} e ON e.character_id = c.id AND e.form_slug = 'cl_ru_request'{$owned_on}
 		        {$classification_join}
