@@ -43,7 +43,7 @@ class OAT_Page_Account_Sync {
                 __( 'Could not create (login taken)', 'owbn-archivist-toolkit' ) => count( (array) $report['conflicts'] ),
                 __( 'Characters linked to an account in this run', 'owbn-archivist-toolkit' ) => isset( $report['characters_linked'] ) ? (int) $report['characters_linked'] : 0,
                 __( 'Characters with a player email and no linked account', 'owbn-archivist-toolkit' ) => (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}oat_characters WHERE ( wp_user_id IS NULL OR wp_user_id = 0 ) AND TRIM(player_email) <> ''" ),
-                __( 'Roles fetched for accounts in this run', 'owbn-archivist-toolkit' ) => isset( $report['roles_seeded'] ) ? (int) $report['roles_seeded'] . ( empty( $report['roles_failed'] ) ? '' : ' (' . (int) $report['roles_failed'] . ' could not be fetched)' ) . ( empty( $report['roles_stopped'] ) ? '' : '; stopped: ' . $report['roles_stopped'] ) : 0,
+                __( 'Role caches updated from www in this run', 'owbn-archivist-toolkit' ) => empty( $report['roles_sent'] ) ? __( 'www sent no roles', 'owbn-archivist-toolkit' ) : sprintf( '%d changed, %d already right', (int) $report['roles_set'], (int) $report['roles_same'] ),
                 __( 'Accounts with no roles cached yet', 'owbn-archivist-toolkit' ) => isset( $report['roles_missing'] ) ? (int) $report['roles_missing'] : 0,
                 __( 'Errors', 'owbn-archivist-toolkit' )                      => count( (array) $report['errors'] ),
             );
