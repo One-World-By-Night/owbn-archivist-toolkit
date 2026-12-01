@@ -384,6 +384,10 @@ class OAT_REST_Registry {
             return new WP_Error( 'invalid_pc_npc', 'pc_npc must be "pc" or "npc".', array( 'status' => 400 ) );
         }
 
+        if ( OAT_Authorization::update_marks_dead( $character, $update ) && ! OAT_Authorization::can_mark_dead( $character ) ) {
+            return OAT_Authorization::denied( "Only the chronicle's HST, the office's Coordinator for an office NPC, or the Archivist can mark a character dead." );
+        }
+
         $result = OAT_Character::update( $character_id, $update );
 
         if ( ! $result ) {
