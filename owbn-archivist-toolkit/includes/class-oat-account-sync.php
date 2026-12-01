@@ -14,9 +14,8 @@ defined( 'ABSPATH' ) || exit;
  * It also links characters to accounts, by email only: a character with no linked account whose player email equals an
  * account's email is linked to that account. That runs after each daily sync, when an account is made, and when someone signs in.
  *
- * After each run it also fetches the AccessSchema roles of the accounts it made, and of up to ROLE_CATCH_UP older accounts that hold
- * no cached roles, so role searches find people who have never signed in. Once an account has a role cache, the role-cache refresh
- * keeps it current. An account the role server does not know is left for a week before it is tried again.
+ * The same list carries each account's AccessSchema roles: every run writes them into the matched accounts' role caches, so role
+ * searches find people who have never signed in, all in the one call to www. "Refresh my Roles" still refreshes one person.
  */
 class OAT_Account_Sync {
 
@@ -24,9 +23,6 @@ class OAT_Account_Sync {
     const REPORT  = 'oat_account_sync_report';
     const HISTORY = 'oat_account_sync_history';
     const LINKS   = 'oat_account_sync_links';
-
-    const ROLE_CATCH_UP = 20;
-    const ROLE_TRIED    = '_oat_roles_tried';
 
     public static function init() {
         add_action( self::EVENT, array( __CLASS__, 'run' ) );
@@ -128,70 +124,74 @@ class OAT_Account_Sync {
     }
 
     /**
-     * Ids of accounts with no cached roles and no failed fetch in the last week, newest first; never #1.
+     * Ids of accounts with no cached roles, newest first; never #1.
      *
-     * @param int $limit 0 for all.
      * @return int[]
      */
-    public static function without_roles( $limit = 0 ) {
+    public static function without_roles() {
         if ( ! defined( 'OWC_ASC_CACHE_KEY' ) ) {
             return array();
         }
         global $wpdb;
-        $sql = $wpdb->prepare(
+        return array_map( 'intval', $wpdb->get_col( $wpdb->prepare(
             "SELECT u.ID FROM {$wpdb->users} u
                LEFT JOIN {$wpdb->usermeta} c ON c.user_id = u.ID AND c.meta_key = %s
-               LEFT JOIN {$wpdb->usermeta} t ON t.user_id = u.ID AND t.meta_key = %s
-              WHERE c.umeta_id IS NULL AND u.ID > 1 AND COALESCE( t.meta_value + 0, 0 ) < %d
+              WHERE c.umeta_id IS NULL AND u.ID > 1
               ORDER BY u.ID DESC",
-            OWC_ASC_CACHE_KEY,
-            self::ROLE_TRIED,
-            time() - WEEK_IN_SECONDS
-        );
-        if ( $limit > 0 ) {
-            $sql .= $wpdb->prepare( ' LIMIT %d', $limit );
-        }
-        return array_map( 'intval', $wpdb->get_col( $sql ) );
+            OWC_ASC_CACHE_KEY
+        ) ) );
     }
 
     /**
-     * Fetches the roles of the given accounts, then of up to ROLE_CATCH_UP accounts that hold none, one a second, with the
-     * role client's safe refresh (a failed fetch never empties a cache). An account the role server does not know is marked and
-     * skipped for a week; a rate limit or any other failure stops the run and marks nobody.
+     * Writes the roles www sent for each account into that account's role cache and stamps it fresh, so role searches find
+     * everyone and the role client has no reason to ask www account by account. Matched by email only; account #1 and any
+     * email two www accounts share are left alone. A list without roles changes nothing.
      *
-     * @param int[] $new_ids Accounts made in this run.
-     * @return array seeded, failed, stopped (why it stopped early, or '').
+     * @param array $accounts The www list.
+     * @return array sent (whether www sent roles), set (cache changed), same (already right, stamped fresh), skipped.
      */
-    public static function seed_roles( array $new_ids ) {
-        $out = array( 'seeded' => 0, 'failed' => 0, 'stopped' => '' );
-        if ( ! function_exists( 'owc_asc_refresh_user_roles_safe' ) || ! defined( 'OWC_ASC_CACHE_KEY' ) ) {
-            $out['stopped'] = 'the role client is not loaded';
+    public static function apply_roles( array $accounts ) {
+        $out = array( 'sent' => false, 'set' => 0, 'same' => 0, 'skipped' => 0 );
+        if ( ! defined( 'OWC_ASC_CACHE_KEY' ) || ! defined( 'OWC_ASC_CACHE_TS_KEY' ) ) {
             return $out;
         }
-        $ids = array_values( array_unique( array_filter( array_map( 'intval', $new_ids ), function ( $id ) {
-            return $id > 1;
-        } ) ) );
-        $ids = array_merge( $ids, array_values( array_diff( self::without_roles( self::ROLE_CATCH_UP ), $ids ) ) );
-        foreach ( $ids as $i => $uid ) {
-            if ( $i > 0 ) {
-                usleep( 1000000 );
+        $holders = array();
+        foreach ( $accounts as $a ) {
+            $e = strtolower( trim( (string) ( isset( $a['email'] ) ? $a['email'] : '' ) ) );
+            if ( '' !== $e ) {
+                $holders[ $e ] = ( isset( $holders[ $e ] ) ? $holders[ $e ] : 0 ) + 1;
             }
-            $r = owc_asc_refresh_user_roles_safe( $uid );
-            if ( is_wp_error( $r ) ) {
-                if ( 'asc_rate_limited' === $r->get_error_code() ) {
-                    $out['stopped'] = 'the role server asked us to slow down';
-                    break;
-                }
-                if ( 'asc_api_error' !== $r->get_error_code() || false === strpos( $r->get_error_message(), 'HTTP 404' ) ) {
-                    $out['stopped'] = 'the role server could not be asked (' . $r->get_error_code() . ')';
-                    break;
-                }
-                update_user_meta( $uid, self::ROLE_TRIED, time() );
-                ++$out['failed'];
+        }
+        $now = time();
+        foreach ( $accounts as $a ) {
+            if ( ! isset( $a['roles'] ) || ! is_array( $a['roles'] ) ) {
                 continue;
             }
-            delete_user_meta( $uid, self::ROLE_TRIED );
-            ++$out['seeded'];
+            $out['sent'] = true;
+            $e           = strtolower( trim( (string) ( isset( $a['email'] ) ? $a['email'] : '' ) ) );
+            $user        = '' !== $e && 1 === $holders[ $e ] ? get_user_by( 'email', $e ) : false;
+            if ( ! $user || 1 === (int) $user->ID ) {
+                ++$out['skipped'];
+                continue;
+            }
+            $roles = array_values( array_map( 'strval', $a['roles'] ) );
+            $here  = get_user_meta( $user->ID, OWC_ASC_CACHE_KEY, true );
+            $want  = $roles;
+            sort( $want );
+            $have = is_array( $here ) ? array_values( array_map( 'strval', $here ) ) : null;
+            if ( is_array( $have ) ) {
+                sort( $have );
+            }
+            if ( $have === $want ) {
+                ++$out['same'];
+            } else {
+                update_user_meta( $user->ID, OWC_ASC_CACHE_KEY, $roles );
+                ++$out['set'];
+            }
+            update_user_meta( $user->ID, OWC_ASC_CACHE_TS_KEY, $now );
+            if ( ! empty( $a['player_id'] ) && '' === (string) get_user_meta( $user->ID, 'player_id', true ) ) {
+                update_user_meta( $user->ID, 'player_id', sanitize_text_field( $a['player_id'] ) );
+            }
         }
         return $out;
     }
@@ -320,22 +320,20 @@ class OAT_Account_Sync {
         };
         add_filter( 'pre_wp_mail', $block );
         $sorted  = self::classify( $accounts );
-        $created     = array();
-        $created_ids = array();
-        $errors      = array();
+        $created = array();
+        $errors  = array();
         if ( $apply ) {
             foreach ( $sorted['create'] as $a ) {
                 $id = self::create_account( $a );
                 if ( is_wp_error( $id ) ) {
                     $errors[] = $a['login'] . ': ' . $id->get_error_message();
                 } else {
-                    $created[]     = $a['login'];
-                    $created_ids[] = (int) $id;
+                    $created[] = $a['login'];
                 }
             }
         }
         remove_filter( 'pre_wp_mail', $block );
-        $roles = $apply ? self::seed_roles( $created_ids ) : array( 'seeded' => 0, 'failed' => 0, 'stopped' => '' );
+        $roles = $apply ? self::apply_roles( $accounts ) : array( 'sent' => false, 'set' => 0, 'same' => 0, 'skipped' => 0 );
         $would_link = count( self::linkable() );
         $linked     = $apply ? self::link_characters() : 0;
 
@@ -358,16 +356,17 @@ class OAT_Account_Sync {
             'errors'       => $errors,
             'created_logins' => array_slice( $created, 0, 100 ),
             'mail_blocked' => $mails,
-            'roles_seeded'  => $roles['seeded'],
-            'roles_failed'  => $roles['failed'],
-            'roles_stopped' => $roles['stopped'],
+            'roles_sent'    => $roles['sent'],
+            'roles_set'     => $roles['set'],
+            'roles_same'    => $roles['same'],
+            'roles_skipped' => $roles['skipped'],
             'roles_missing' => count( self::without_roles() ),
             'seconds'      => time() - $start,
         );
         update_option( self::REPORT, $report, false );
         if ( $apply ) {
             $history   = (array) get_option( self::HISTORY, array() );
-            $history[] = array( 'at' => $start, 'www_total' => $report['www_total'], 'matched' => $report['matched'], 'created' => $report['created'], 'conflicts' => count( $conflicts ), 'errors' => count( $errors ), 'linked' => $linked, 'roles' => $roles['seeded'] );
+            $history[] = array( 'at' => $start, 'www_total' => $report['www_total'], 'matched' => $report['matched'], 'created' => $report['created'], 'conflicts' => count( $conflicts ), 'errors' => count( $errors ), 'linked' => $linked, 'roles' => $roles['set'] );
             update_option( self::HISTORY, array_slice( $history, -30 ), false );
         }
         return $report;
