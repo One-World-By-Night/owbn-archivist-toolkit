@@ -238,6 +238,62 @@ class OAT_Authorization {
     }
 
     /**
+     * Whether the current user may set a character's status to Dead: site admins, the Archivist, AHCs and Web, the HST of
+     * the chronicle a PC or chronicle NPC belongs to, and the Coordinator or Sub-Coordinator of the office an office NPC
+     * belongs to. Other chronicle staff and the player do not.
+     *
+     * @param array|object $character The character record as stored.
+     * @param array|null   $roles     AccessSchema role paths; null reads the current user's.
+     * @return bool
+     */
+    public static function can_mark_dead( $character, $roles = null ) {
+        if ( current_user_can( 'manage_options' ) ) {
+            return true;
+        }
+        $user = wp_get_current_user();
+        if ( ! $user || ! $user->exists() ) {
+            return false;
+        }
+        $roles     = null === $roles ? self::get_user_roles() : $roles;
+        $c         = (array) $character;
+        $is_pc     = 'pc' === strtolower( trim( (string) ( $c['pc_npc'] ?? '' ) ) );
+        $kind      = $is_pc ? 'chronicle' : OAT_Character::npc_kind( $c );
+        $chronicle = strtolower( trim( (string) ( $c['chronicle_slug'] ?? '' ) ) );
+        $office    = strtolower( trim( (string) ( $c['npc_coordinator'] ?? '' ) ) );
+
+        foreach ( (array) $roles as $role ) {
+            $role = strtolower( trim( (string) $role ) );
+            if ( preg_match( '#^exec/(archivist|ahc1|ahc2|web)/coordinator$#', $role ) ) {
+                return true;
+            }
+            if ( 'chronicle' === $kind && '' !== $chronicle && 'chronicle/' . $chronicle . '/hst' === $role ) {
+                return true;
+            }
+            if ( 'coordinator' === $kind && '' !== $office
+                && ( 'coordinator/' . $office . '/coordinator' === $role || 'coordinator/' . $office . '/sub-coordinator' === $role )
+            ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a change sets a character to Dead that is not Dead already.
+     *
+     * @param array|object $character The character record as stored.
+     * @param array        $update    Fields about to be saved.
+     * @return bool
+     */
+    public static function update_marks_dead( $character, array $update ) {
+        if ( ! isset( $update['status'] ) || 'dead' !== strtolower( trim( (string) $update['status'] ) ) ) {
+            return false;
+        }
+        $c = (array) $character;
+        return 'dead' !== strtolower( trim( (string) ( $c['status'] ?? '' ) ) );
+    }
+
+    /**
      * Return a WP_Error for permission denied.
      *
      * @param string $message
