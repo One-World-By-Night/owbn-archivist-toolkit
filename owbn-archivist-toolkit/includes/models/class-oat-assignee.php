@@ -13,15 +13,28 @@ class OAT_Assignee {
         global $wpdb;
         return $wpdb->prefix . 'oat_entries';
     }
-    public static function assign( $entry_id, $user_id, $step ) {
+    /**
+     * @param int      $entry_id
+     * @param int      $user_id
+     * @param string   $step
+     * @param int|null $break_id The coordinator break this person was assigned through, when they were.
+     * @return int Assignee row id.
+     */
+    public static function assign( $entry_id, $user_id, $step, $break_id = null ) {
         global $wpdb;
-        $wpdb->insert( self::table(), array(
+        $row    = array(
             'entry_id'    => $entry_id,
             'user_id'     => $user_id,
             'step'        => $step,
             'status'      => 'pending',
             'assigned_at' => time(),
-        ), array( '%d', '%d', '%s', '%s', '%d' ) );
+        );
+        $format = array( '%d', '%d', '%s', '%s', '%d' );
+        if ( $break_id ) {
+            $row['break_id'] = (int) $break_id;
+            $format[]        = '%d';
+        }
+        $wpdb->insert( self::table(), $row, $format );
         return (int) $wpdb->insert_id;
     }
     public static function update_status( $id, $status ) {

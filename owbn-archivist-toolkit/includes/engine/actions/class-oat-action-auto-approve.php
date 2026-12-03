@@ -21,7 +21,7 @@ class OAT_Action_Auto_Approve {
         }
 
         // Timer must be expired.
-        if ( (int) $timer->expires_at > time() ) {
+        if ( ! OAT_Bbp_Clock::is_due( $timer ) ) {
             return new WP_Error( 'timer_active', 'Timer has not expired yet.' );
         }
 

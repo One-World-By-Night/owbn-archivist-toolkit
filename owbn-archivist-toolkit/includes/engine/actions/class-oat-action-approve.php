@@ -4,9 +4,7 @@ defined( 'ABSPATH' ) || exit;
 
 class OAT_Action_Approve {
     /**
-     * Whether a Coordinator step that belongs to several offices still lacks an approval from one of them. An approval counts
-     * for every office whose Coordinator role the approver holds; the Archivist's oversight approval counts for all. The
-     * Archivist's own office is left out: nobody holds a Coordinator role for it.
+     * Whether a Coordinator step that belongs to several offices still lacks an approval from one of them.
      *
      * @param object     $entry       The entry object.
      * @param string     $step        The step approved.
@@ -18,9 +16,32 @@ class OAT_Action_Approve {
             return false;
         }
         // The Archivist's own office has no Coordinator role to approve with and reviews at the next step, so it is never waited on here.
-        $offices = array_values( array_diff( OAT_Workflow_Engine::coordinator_offices( $entry ), array( 'archivist' ) ) );
-        if ( count( $offices ) < 2 ) {
+        if ( count( array_diff( OAT_Workflow_Engine::coordinator_offices( $entry ), array( 'archivist' ) ) ) < 2 ) {
             return false;
+        }
+        return (bool) self::waiting_offices( $entry, $step, $step_config );
+    }
+
+    /**
+     * The offices of a Coordinator step that have not approved yet. An approval counts for every office whose Coordinator
+     * role the approver holds, and for an office the approver was made a delegate of; the Archivist's oversight approval
+     * counts for all. The Archivist's own office is left out: nobody holds a Coordinator role for it.
+     *
+     * @param object     $entry       The entry object.
+     * @param string     $step        The step.
+     * @param array|null $step_config The step's configuration, when already loaded.
+     * @return string[] Office slugs; empty when none, or when the step is not a Coordinator step.
+     */
+    public static function waiting_offices( $entry, $step, $step_config = null ) {
+        if ( null === $step_config ) {
+            $step_config = OAT_Workflow_Engine::get_step_config( $entry, $step );
+        }
+        if ( ! $step_config || empty( $step_config['assignee_role'] ) || false === strpos( $step_config['assignee_role'], '{coordinator_genre}' ) ) {
+            return array();
+        }
+        $offices = array_values( array_diff( OAT_Workflow_Engine::coordinator_offices( $entry ), array( 'archivist' ) ) );
+        if ( ! $offices ) {
+            return array();
         }
         $approvers = array();
         foreach ( OAT_Assignee::for_entry_step( (int) $entry->id, $step ) as $a ) {
@@ -30,16 +51,26 @@ class OAT_Action_Approve {
         }
         foreach ( $approvers as $uid ) {
             if ( function_exists( 'owc_oat_get_user_asc_roles' ) && function_exists( 'owc_oat_is_archivist_oversight' ) && owc_oat_is_archivist_oversight( owc_oat_get_user_asc_roles( $uid ) ) ) {
-                return false;
+                return array();
             }
         }
+        if ( ! $approvers ) {
+            return $offices;
+        }
+        $waiting = array();
         foreach ( $offices as $office ) {
             $holders = OAT_Authorization::get_users_with_role( 'Coordinator/' . $office . '/Coordinator' );
-            if ( ! array_intersect( $approvers, array_map( 'intval', (array) $holders ) ) ) {
-                return true;
+            if ( array_intersect( $approvers, array_map( 'intval', (array) $holders ) ) ) {
+                continue;
             }
+            foreach ( $approvers as $uid ) {
+                if ( OAT_Coordinator_Break::was_delegate_for( $uid, $office ) ) {
+                    continue 2;
+                }
+            }
+            $waiting[] = $office;
         }
-        return false;
+        return $waiting;
     }
 
     public static function execute( $entry, $user_id, $data = array() ) {

@@ -79,6 +79,9 @@ class OAT_Page_Settings {
 		}
 		update_option( OAT_Bbp_Notice::OPTION, implode( ', ', $notice ) );
 
+		$elections_raw = isset( $_POST['oat_bbp_election_windows'] ) ? sanitize_textarea_field( wp_unslash( $_POST['oat_bbp_election_windows'] ) ) : '';
+		update_option( OAT_Bbp_Clock::OPTION_ELECTIONS, OAT_Bbp_Clock::parse_elections( $elections_raw ) );
+
 		wp_redirect( admin_url( 'admin.php?page=oat-settings&tab=general&saved=1' ) );
 		exit;
 	}
@@ -94,6 +97,14 @@ class OAT_Page_Settings {
 		}
 		$roles_text = implode( "\n", $roles );
 		$notice_to  = (string) get_option( OAT_Bbp_Notice::OPTION, '' );
+		$elections  = OAT_Bbp_Clock::elections_text();
+		$now        = time();
+		$stretches  = array();
+		foreach ( OAT_Bbp_Clock::windows( $now, $now + YEAR_IN_SECONDS ) as $window ) {
+			if ( null === $window[1] || $window[1] > $now ) {
+				$stretches[] = wp_date( 'M j, Y', $window[0] ) . ( null === $window[1] ? ' until it is ended' : ' through ' . wp_date( 'M j, Y', $window[1] - 1 ) );
+			}
+		}
 
 		if ( $saved ) {
 			echo '<div class="notice notice-success"><p>Settings saved.</p></div>';
@@ -124,6 +135,19 @@ class OAT_Page_Settings {
 						</p>
 						<?php if ( '' === trim( $notice_to ) ) : ?>
 							<p class="description"><strong>No address is set, so auto-approvals are not announced.</strong></p>
+						<?php endif; ?>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="oat_bbp_election_windows">Bump Bump Pass: Genre Coordinator elections</label></th>
+					<td>
+						<textarea name="oat_bbp_election_windows" id="oat_bbp_election_windows" rows="4" class="large-text code"><?php echo esc_textarea( $elections ); ?></textarea>
+						<p class="description">
+							The 14-day clock stops from the start of Genre Coordinator Elections until one week after they conclude. One election per line: <code>2027-03-01 to 2027-03-20</code>. Give only the start date while the election is still running; no request passes by Bump Bump Pass until you add the end date.<br>
+							The clock also stops from the 4th Thursday in November through January 3rd every year; that one needs no setting.
+						</p>
+						<?php if ( $stretches ) : ?>
+							<p class="description"><strong>Clock stopped:</strong> <?php echo esc_html( implode( '; ', $stretches ) ); ?></p>
 						<?php endif; ?>
 					</td>
 				</tr>
