@@ -152,9 +152,10 @@ class OAT_Bbp_Report {
 			if ( ! $entry ) {
 				continue;
 			}
-			$offices = array_values( array_diff( OAT_Workflow_Engine::coordinator_offices( $entry ), array( 'archivist' ) ) );
-			if ( ! $offices && ! empty( $entry->coordinator_genre ) ) {
-				$offices = array( strtolower( $entry->coordinator_genre ) );
+			$all     = OAT_Workflow_Engine::coordinator_offices( $entry );
+			$offices = array_values( array_diff( $all, array( 'archivist' ) ) );
+			if ( ! $offices && $all ) {
+				$offices = array( 'archivist' );
 			}
 			$due    = OAT_Bbp_Clock::effective_expires_at( $t );
 			$rows[] = array(
