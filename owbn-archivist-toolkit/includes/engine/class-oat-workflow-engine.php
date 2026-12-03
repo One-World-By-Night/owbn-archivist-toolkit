@@ -585,6 +585,7 @@ class OAT_Workflow_Engine {
                 'gargoyle'             => 'tremere',
                 'serpent of the light' => 'setite',
                 'serpents of the light'=> 'setite',
+                'tlacique'             => 'setite',
                 'harbinger of skulls'  => 'giovanni',
                 'harbingers of skulls' => 'giovanni',
                 'kiasyd'               => 'lasombra',
