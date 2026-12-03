@@ -3,11 +3,12 @@
  * A coordinator's break: what happens to the requests waiting on their office while they are away.
  *
  * Three modes, one per coordinator and office at a time:
- *   pause    the Bump Bump Pass clock stops for requests waiting on that office, and starts again when they are back.
- *   deny     requests that reach that office's Coordinator Review during the break are declined at once, with the
- *            coordinator's message; requests already waiting are left alone.
- *   delegate the person named is added beside the coordinator on every request waiting on them, new and already waiting;
- *            either one's approval counts for the office.
+ *   pause     the Bump Bump Pass clock stops for requests waiting on that office, new and already waiting, and starts again
+ *             when the break ends.
+ *   hold_new  the clock stops only for requests that reach that office's Coordinator Review during the break; requests
+ *             already waiting keep counting.
+ *   delegate  the person named is added beside the coordinator on every request waiting on them, new and already waiting;
+ *             either one's approval counts for the office.
  *
  * A break runs from its start until its end date, or until the coordinator ends it.
  *
@@ -19,18 +20,10 @@ defined( 'ABSPATH' ) || exit;
 class OAT_Coordinator_Break {
 
 	const MODE_PAUSE    = 'pause';
-	const MODE_DENY     = 'deny';
+	const MODE_HOLD_NEW = 'hold_new';
 	const MODE_DELEGATE = 'delegate';
 
-	/**
-	 * Requests to decline once the request that brought them to a coordinator step has finished.
-	 *
-	 * @var array<int,string> Entry id => the note.
-	 */
-	private static $queue = array();
-
 	public static function init() {
-		add_action( 'shutdown', array( __CLASS__, 'run_queue' ) );
 		add_action( 'oat_process_timers', array( __CLASS__, 'sync' ) );
 	}
 
@@ -44,7 +37,7 @@ class OAT_Coordinator_Break {
 	 */
 	public static function modes() {
 		return array(
-			self::MODE_DENY     => 'Deny all new requests',
+			self::MODE_HOLD_NEW => 'Hold all new requests',
 			self::MODE_PAUSE    => 'Hold all clocks',
 			self::MODE_DELEGATE => 'Delegate',
 		);
@@ -216,7 +209,7 @@ class OAT_Coordinator_Break {
 	 * @param int    $actor   Who acts.
 	 * @param int    $user_id Whose break it is.
 	 * @param string $office  Coordinator office slug.
-	 * @param string $mode    pause, deny or delegate.
+	 * @param string $mode    pause, hold_new or delegate.
 	 * @param array  $args    starts_at, ends_at (timestamps, ends_at optional), delegate_user_id, message.
 	 * @return int|WP_Error The break id.
 	 */
@@ -307,7 +300,8 @@ class OAT_Coordinator_Break {
 	// ── The clock ────────────────────────────────────────────────────
 
 	/**
-	 * The stretches in which a request's clock does not run because an office it waits on is paused.
+	 * The stretches in which a request's clock does not run because an office it waits on is on hold: Hold all clocks, and
+	 * Hold all new requests for a request that reached the office after that break began.
 	 *
 	 * @param object $timer A timer row.
 	 * @return array[] Each array( start, end ): end null while the break has none yet.
@@ -323,7 +317,7 @@ class OAT_Coordinator_Break {
 		}
 		global $wpdb;
 		$rows = $wpdb->get_results( $wpdb->prepare(
-			'SELECT office, starts_at, ends_at, ended_at FROM ' . self::table() . " WHERE mode = 'pause' AND office IN (" . implode( ',', array_fill( 0, count( $offices ), '%s' ) ) . ')',
+			'SELECT office, mode, starts_at, ends_at, ended_at FROM ' . self::table() . " WHERE mode IN ('pause','hold_new') AND office IN (" . implode( ',', array_fill( 0, count( $offices ), '%s' ) ) . ')',
 			$offices
 		) );
 		if ( ! $rows ) {
@@ -335,79 +329,13 @@ class OAT_Coordinator_Break {
 			if ( ! in_array( $row->office, $waiting, true ) ) {
 				continue;
 			}
+			if ( self::MODE_HOLD_NEW === $row->mode && (int) $timer->started_at < (int) $row->starts_at ) {
+				continue;
+			}
 			$ends      = array_filter( array( $row->ends_at, $row->ended_at ), 'is_numeric' );
 			$windows[] = array( (int) $row->starts_at, $ends ? (int) min( $ends ) : null );
 		}
 		return $windows;
-	}
-
-	// ── Declining new requests ───────────────────────────────────────
-
-	/**
-	 * Called as a request reaches a step: queues a decline when it is a Bump Bump Pass coordinator step and an office it
-	 * waits on is declining new requests.
-	 *
-	 * @param object $entry       The request.
-	 * @param array  $step_config The step it reached.
-	 */
-	public static function consider_decline( $entry, $step_config ) {
-		if ( empty( $step_config['timer']['auto_action'] ) || 'auto_approve' !== $step_config['timer']['auto_action'] ) {
-			return;
-		}
-		if ( empty( $step_config['assignee_role'] ) || false === strpos( $step_config['assignee_role'], '{coordinator_genre}' ) ) {
-			return;
-		}
-		$offices = array_values( array_diff( OAT_Workflow_Engine::coordinator_offices( $entry ), array( 'archivist' ) ) );
-		if ( ! $offices ) {
-			return;
-		}
-		$rows = self::active( $offices, self::MODE_DENY );
-		if ( ! $rows ) {
-			return;
-		}
-		self::$queue[ (int) $entry->id ] = self::decline_note( $rows[0] );
-	}
-
-	/**
-	 * What the requester is told.
-	 *
-	 * @param object $row The break that declines.
-	 * @return string
-	 */
-	public static function decline_note( $row ) {
-		$note = sprintf( 'Declined automatically: the %s Coordinator is away', self::office_label( $row->office ) );
-		if ( null !== $row->ends_at ) {
-			$note .= ' until ' . wp_date( 'F j, Y', (int) $row->ends_at - 1 );
-		}
-		$note .= '.';
-		if ( '' !== trim( (string) $row->message ) ) {
-			$note .= ' ' . trim( $row->message );
-		}
-		return $note . ' You can submit it again when they are back.';
-	}
-
-	/**
-	 * Declines the queued requests. Runs when the request that brought them to a step has finished; tests call it directly.
-	 *
-	 * @return int How many were declined.
-	 */
-	public static function run_queue() {
-		$queue       = self::$queue;
-		self::$queue = array();
-		$done        = 0;
-		foreach ( $queue as $entry_id => $note ) {
-			$entry = OAT_Entry::find( (int) $entry_id );
-			if ( ! $entry || OAT_Constants::STATUS_PENDING !== $entry->status ) {
-				continue;
-			}
-			if ( true !== OAT_Workflow_Engine::process_action( (int) $entry_id, 'auto_deny', 0, array( 'note' => $note ) ) ) {
-				continue;
-			}
-			OAT_Timer_Engine::cancel_active( (int) $entry_id );
-			do_action( 'oat_entry_denied', (int) $entry_id, 0, array( 'note' => $note ) );
-			$done++;
-		}
-		return $done;
 	}
 
 	// ── Delegates ────────────────────────────────────────────────────

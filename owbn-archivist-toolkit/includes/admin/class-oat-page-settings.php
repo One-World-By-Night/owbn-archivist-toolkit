@@ -82,6 +82,22 @@ class OAT_Page_Settings {
 		$elections_raw = isset( $_POST['oat_bbp_election_windows'] ) ? sanitize_textarea_field( wp_unslash( $_POST['oat_bbp_election_windows'] ) ) : '';
 		update_option( OAT_Bbp_Clock::OPTION_ELECTIONS, OAT_Bbp_Clock::parse_elections( $elections_raw ) );
 
+		$report_raw = isset( $_POST['oat_bbp_report_to'] ) ? sanitize_text_field( wp_unslash( $_POST['oat_bbp_report_to'] ) ) : '';
+		$report     = array();
+		foreach ( preg_split( '/[\s,;]+/', $report_raw ) as $address ) {
+			if ( '' !== $address && is_email( $address ) ) {
+				$report[] = $address;
+			}
+		}
+		update_option( OAT_Bbp_Report::OPTION_TO, implode( ', ', $report ) );
+
+		if ( ! empty( $_POST['oat_bbp_report_preview'] ) ) {
+			$me   = wp_get_current_user();
+			$sent = $me && is_email( $me->user_email ) && OAT_Bbp_Report::send_to( array( $me->user_email ), time(), true );
+			wp_redirect( admin_url( 'admin.php?page=oat-settings&tab=general&saved=1&report=' . ( $sent ? 'sent' : 'failed' ) ) );
+			exit;
+		}
+
 		wp_redirect( admin_url( 'admin.php?page=oat-settings&tab=general&saved=1' ) );
 		exit;
 	}
@@ -106,8 +122,14 @@ class OAT_Page_Settings {
 			}
 		}
 
+		$report_to   = (string) get_option( OAT_Bbp_Report::OPTION_TO, OAT_Bbp_Report::DEFAULT_TO );
+		$report_sent = (string) get_option( OAT_Bbp_Report::OPTION_SENT, '' );
+		$report_next = OAT_Bbp_Report::next_slot( $now );
 		if ( $saved ) {
 			echo '<div class="notice notice-success"><p>Settings saved.</p></div>';
+		}
+		if ( isset( $_GET['report'] ) ) {
+			echo 'sent' === $_GET['report'] ? '<div class="notice notice-success"><p>The report is on its way to your email address.</p></div>' : '<div class="notice notice-error"><p>The report could not be sent to your email address.</p></div>';
 		}
 		?>
 		<form method="post">
@@ -149,6 +171,18 @@ class OAT_Page_Settings {
 						<?php if ( $stretches ) : ?>
 							<p class="description"><strong>Clock stopped:</strong> <?php echo esc_html( implode( '; ', $stretches ) ); ?></p>
 						<?php endif; ?>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row"><label for="oat_bbp_report_to">Thursday report: Bump Bump Pass</label></th>
+					<td>
+						<input type="text" name="oat_bbp_report_to" id="oat_bbp_report_to" class="large-text" value="<?php echo esc_attr( $report_to ); ?>">
+						<p class="description">
+							Every Thursday at noon Eastern, an email from web@owbn.net lists each request waiting in Coordinator Review with its office, a link to it, and the days left on its clock. Separate several addresses with commas. Leave empty to turn the report off.<br>
+							Next: <?php echo esc_html( wp_date( 'l, F j, Y \a\t g:i A T', $report_next, new DateTimeZone( OAT_Bbp_Report::ZONE ) ) ); ?>.
+							<?php echo '' !== $report_sent ? ' Last sent for ' . esc_html( $report_sent ) . '.' : ' Not sent yet.'; ?>
+						</p>
+						<p><button type="submit" name="oat_bbp_report_preview" value="1" class="button">Save, then email me a copy now</button></p>
 					</td>
 				</tr>
 			</table>

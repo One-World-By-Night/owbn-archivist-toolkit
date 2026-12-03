@@ -211,9 +211,6 @@ class OAT_Workflow_Engine {
                 'expires_at'    => time() + ( isset( $timer_config['duration'] ) ? (int) $timer_config['duration'] : 1209600 ),
             ) );
         }
-
-        // An office that is away and declines new requests declines this one once the request that brought it here ends.
-        OAT_Coordinator_Break::consider_decline( $entry, $step_config );
     }
 
     /**

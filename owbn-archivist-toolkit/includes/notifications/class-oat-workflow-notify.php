@@ -302,7 +302,7 @@ class OAT_Workflow_Notify {
 	 * @param object $entry
 	 * @return string
 	 */
-	private static function entry_link( $entry ) {
+	public static function entry_link( $entry ) {
 		return home_url( '/?auth=sso&redirect_uri=' . rawurlencode( '/oat-entry/?oat_entry=' . (int) $entry->id ) );
 	}
 
