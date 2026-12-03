@@ -46,6 +46,10 @@ class OAT_Workflow_Notify {
 		if ( ! $entry || ( class_exists( 'OAT_Constants' ) && OAT_Constants::is_terminal_status( $entry->status ) ) ) {
 			return;
 		}
+		// An office that is away is declining this request; nobody is told it is waiting for them.
+		if ( OAT_Coordinator_Break::is_declining( (int) $entry_id ) ) {
+			return;
+		}
 
 		$targets = self::step_targets( $entry, $step_id, $user_ids, get_current_user_id() );
 		if ( empty( $targets ) ) {
@@ -374,16 +378,30 @@ class OAT_Workflow_Notify {
 			return;
 		}
 
-		$label   = self::label( $entry );
-		$subject = sprintf( '[OWbN] %s not accepted', OAT_Request_Title::for_entry( $entry ) );
+		$label = self::label( $entry );
+		$title = OAT_Request_Title::for_entry( $entry );
+		$away  = isset( $data['away'] ) && is_array( $data['away'] ) ? $data['away'] : null;
 
-		$lines   = array();
-		$lines[] = sprintf( 'Your %s (#%d) was reviewed and was not accepted.', $label, (int) $entry->id );
-		$lines[] = '';
-		$lines[] = 'Reason given:';
-		$lines[] = self::plain( isset( $data['note'] ) ? $data['note'] : '' );
-		$lines[] = '';
-		$lines[] = 'You may correct the issue and submit again.';
+		$lines = array();
+		if ( $away ) {
+			// Declined by a Coordinator's break (Deny all new requests): nobody reviewed it and nothing is wrong with it.
+			$subject = sprintf( '[OWbN] %s declined: the %s Coordinator is away', $title, $away['office'] );
+			$lines[] = sprintf( 'Your %s (#%d) was declined automatically. The %s Coordinator is away%s.', $label, (int) $entry->id, $away['office'], '' !== $away['until'] ? ' until ' . $away['until'] : '' );
+			if ( '' !== $away['message'] ) {
+				$lines[] = '';
+				$lines[] = self::plain( $away['message'] );
+			}
+			$lines[] = '';
+			$lines[] = 'Nothing is wrong with your request. Submit it again when they are back.';
+		} else {
+			$subject = sprintf( '[OWbN] %s not accepted', $title );
+			$lines[] = sprintf( 'Your %s (#%d) was reviewed and was not accepted.', $label, (int) $entry->id );
+			$lines[] = '';
+			$lines[] = 'Reason given:';
+			$lines[] = self::plain( isset( $data['note'] ) ? $data['note'] : '' );
+			$lines[] = '';
+			$lines[] = 'You may correct the issue and submit again.';
+		}
 		$lines[] = '';
 		$lines[] = 'This is an automated notification from the OWbN Archivist Toolkit.';
 

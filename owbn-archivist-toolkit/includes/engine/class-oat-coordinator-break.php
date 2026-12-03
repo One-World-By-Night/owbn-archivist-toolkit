@@ -29,7 +29,7 @@ class OAT_Coordinator_Break {
 	/**
 	 * Requests to decline once the request that brought them to a coordinator step has finished.
 	 *
-	 * @var array<int,string> Entry id => the note.
+	 * @var array<int,array> Entry id => array( note, away ): the timeline note, and the parts the requester's email is built from.
 	 */
 	private static $queue = array();
 
@@ -374,25 +374,73 @@ class OAT_Coordinator_Break {
 		if ( ! $rows ) {
 			return;
 		}
-		self::$queue[ (int) $entry->id ] = self::decline_note( $rows[0] );
+		self::$queue[ (int) $entry->id ] = array( 'note' => self::decline_note( $rows[0] ), 'away' => self::decline_parts( $rows[0] ) );
 	}
 
 	/**
-	 * What the requester is told.
+	 * Whether a request is queued to be declined, so the people it reached are not told it is waiting for them.
+	 *
+	 * @param int $entry_id Request id.
+	 * @return bool
+	 */
+	public static function is_declining( $entry_id ) {
+		return isset( self::$queue[ (int) $entry_id ] );
+	}
+
+	/**
+	 * What the requester is told, in pieces: the office, the last day of the break (empty when it has no end) and the
+	 * coordinator's message (empty when there is none).
+	 *
+	 * @param object $row The break that declines.
+	 * @return array{office:string,until:string,message:string}
+	 */
+	public static function decline_parts( $row ) {
+		return array(
+			'office'  => self::office_label( $row->office ),
+			'until'   => null !== $row->ends_at ? wp_date( 'F j, Y', (int) $row->ends_at - 1 ) : '',
+			'message' => trim( (string) $row->message ),
+		);
+	}
+
+	/**
+	 * The note on the declined request.
 	 *
 	 * @param object $row The break that declines.
 	 * @return string
 	 */
 	public static function decline_note( $row ) {
-		$note = sprintf( 'Declined automatically: the %s Coordinator is away', self::office_label( $row->office ) );
-		if ( null !== $row->ends_at ) {
-			$note .= ' until ' . wp_date( 'F j, Y', (int) $row->ends_at - 1 );
+		$parts = self::decline_parts( $row );
+		$note  = sprintf( 'Declined automatically: the %s Coordinator is away', $parts['office'] );
+		if ( '' !== $parts['until'] ) {
+			$note .= ' until ' . $parts['until'];
 		}
 		$note .= '.';
-		if ( '' !== trim( (string) $row->message ) ) {
-			$note .= ' ' . trim( $row->message );
+		if ( '' !== $parts['message'] ) {
+			$note .= ' ' . $parts['message'];
 		}
 		return $note . ' You can submit it again when they are back.';
+	}
+
+	/**
+	 * Tells the people a request is waiting on that it reached them: the announcement a declined request skipped, for the
+	 * request that could not be declined after all.
+	 *
+	 * @param int $entry_id Request id.
+	 */
+	public static function announce_assigned( $entry_id ) {
+		$entry = OAT_Entry::find( (int) $entry_id );
+		if ( ! $entry ) {
+			return;
+		}
+		$users = array();
+		foreach ( (array) OAT_Assignee::for_entry_step( (int) $entry_id, $entry->current_step ) as $a ) {
+			if ( 'pending' === $a->status ) {
+				$users[] = (int) $a->user_id;
+			}
+		}
+		if ( $users ) {
+			do_action( 'oat_entry_step_assigned', (int) $entry_id, $entry->current_step, $users );
+		}
 	}
 
 	/**
@@ -404,16 +452,17 @@ class OAT_Coordinator_Break {
 		$queue       = self::$queue;
 		self::$queue = array();
 		$done        = 0;
-		foreach ( $queue as $entry_id => $note ) {
+		foreach ( $queue as $entry_id => $item ) {
 			$entry = OAT_Entry::find( (int) $entry_id );
 			if ( ! $entry || OAT_Constants::STATUS_PENDING !== $entry->status ) {
 				continue;
 			}
-			if ( true !== OAT_Workflow_Engine::process_action( (int) $entry_id, 'auto_deny', 0, array( 'note' => $note ) ) ) {
+			if ( true !== OAT_Workflow_Engine::process_action( (int) $entry_id, 'auto_deny', 0, array( 'note' => $item['note'] ) ) ) {
+				self::announce_assigned( (int) $entry_id );
 				continue;
 			}
 			OAT_Timer_Engine::cancel_active( (int) $entry_id );
-			do_action( 'oat_entry_denied', (int) $entry_id, 0, array( 'note' => $note ) );
+			do_action( 'oat_entry_denied', (int) $entry_id, 0, array( 'note' => $item['note'], 'away' => $item['away'] ) );
 			$done++;
 		}
 		return $done;
