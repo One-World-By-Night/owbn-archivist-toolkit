@@ -128,7 +128,7 @@ class OAT_Page_Away {
 		echo '</fieldset>';
 		echo '<p><label>Start date <input type="date" name="oat_away_from"></label> <span class="description">(blank = now)</span> &nbsp; <label>End date <input type="date" name="oat_away_until"></label> <span class="description">(blank = until I turn it off)</span></p>';
 		echo '<p><label>Delegate (email of their account) <input type="email" name="oat_away_delegate" class="regular-text" placeholder="name@example.org"></label> <span class="description">only for Delegate</span></p>';
-		echo '<p><label>Message <span class="description">(goes in the Thursday report and the delegate email)</span><br><textarea name="oat_away_message" rows="3" class="large-text" maxlength="600"></textarea></label></p>';
+		echo '<p><label>Message <span class="description">(goes in the Thursday report and the delegate email; a declined request shows it to the requester)</span><br><textarea name="oat_away_message" rows="3" class="large-text" maxlength="600"></textarea></label></p>';
 		echo '<button class="button button-primary">' . esc_html( $open ? 'Replace the break' : 'Start the break' ) . '</button></form>';
 
 		$history = OAT_Coordinator_Break::history( $office, 8 );
@@ -166,6 +166,7 @@ class OAT_Page_Away {
 	 */
 	private static function explain( $mode ) {
 		$text = array(
+			OAT_Coordinator_Break::MODE_DENY     => 'Every new request that reaches your Coordinator Review between the two dates is declined at once, and the requester is told. Requests already waiting stay as they are.',
 			OAT_Coordinator_Break::MODE_HOLD_NEW => 'The 14-day clock stops on every new request that reaches your Coordinator Review between the two dates, and picks up when the break ends. Requests already waiting keep counting.',
 			OAT_Coordinator_Break::MODE_PAUSE    => 'The 14-day clock stops on every request waiting on you, new and already waiting, between the two dates, and picks up when the break ends.',
 			OAT_Coordinator_Break::MODE_DELEGATE => 'The person you name sees every request waiting on you, now and as new ones arrive, and can approve them. You keep seeing them too; either approval counts for the office.',
