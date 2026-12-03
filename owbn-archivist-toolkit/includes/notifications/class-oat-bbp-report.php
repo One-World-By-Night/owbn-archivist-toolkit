@@ -123,7 +123,7 @@ class OAT_Bbp_Report {
 		if ( ! $rows && ! $even_if_none ) {
 			return false;
 		}
-		$subject = sprintf( '[OWbN] Bump Bump Pass: %d %s waiting on Coordinators', count( $rows ), 1 === count( $rows ) ? 'request' : 'requests' );
+		$subject = sprintf( '[OWbN] Pending Requests: %d in Coordinator Review', count( $rows ) );
 		$html    = self::html( $rows, $now );
 		$text    = self::text( $rows, $now );
 		$all     = true;
@@ -223,7 +223,7 @@ class OAT_Bbp_Report {
 		$h     = '<div style="margin:0;padding:16px 0;background:#f0f0f1;' . $font . '">';
 		$h    .= '<div style="max-width:720px;margin:0 auto;background:#ffffff;border:1px solid #dcdcde;">';
 		$h    .= '<div style="padding:18px 22px;background:#1d2327;color:#ffffff;' . $font . '"><div style="font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#a7aaad;">OWbN Archivist</div>';
-		$h    .= '<div style="font-size:22px;font-weight:bold;margin-top:4px;">Bump Bump Pass: waiting on Coordinators</div>';
+		$h    .= '<div style="font-size:22px;font-weight:bold;margin-top:4px;">Pending Requests in Coordinator Review</div>';
 		$h    .= '<div style="font-size:13px;color:#c3c4c7;margin-top:4px;">' . esc_html( wp_date( 'l, F j, Y', $now ) ) . '</div></div>';
 		$h    .= '<div style="padding:18px 22px 6px;font-size:15px;line-height:1.5;color:#1d2327;' . $font . '">';
 		if ( $count ) {
@@ -261,7 +261,7 @@ class OAT_Bbp_Report {
 	 */
 	public static function text( array $rows, $now ) {
 		$lines   = array();
-		$lines[] = 'Bump Bump Pass: waiting on Coordinators, ' . wp_date( 'l, F j, Y', $now );
+		$lines[] = 'Pending Requests in Coordinator Review, ' . wp_date( 'l, F j, Y', $now );
 		$lines[] = '';
 		if ( ! $rows ) {
 			$lines[] = 'Nothing is waiting in Coordinator Review right now.';
