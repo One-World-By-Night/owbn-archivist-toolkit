@@ -92,6 +92,37 @@ class OAT_Notify_Mail {
 	}
 
 	/**
+	 * Sends an HTML email at once, with a plain-text copy for mail programs that show none. For a list address, never
+	 * queued into a member's daily digest.
+	 *
+	 * @param string $to      Address.
+	 * @param string $subject Subject.
+	 * @param string $html    HTML body.
+	 * @param string $text    Plain-text copy.
+	 * @param string $from    From header value, or empty for the site's own sender.
+	 * @return bool
+	 */
+	public static function send_html( $to, $subject, $html, $text = '', $from = '' ) {
+		$to = trim( (string) $to );
+		if ( ! is_email( $to ) ) {
+			return false;
+		}
+		$headers = array( 'Content-Type: text/html; charset=UTF-8' );
+		if ( '' !== $from ) {
+			$headers[] = 'From: ' . $from;
+		}
+		$alt = function ( $mailer ) use ( $text ) {
+			if ( '' !== $text ) {
+				$mailer->AltBody = $text;
+			}
+		};
+		add_action( 'phpmailer_init', $alt );
+		$sent = wp_mail( $to, $subject, $html, $headers );
+		remove_action( 'phpmailer_init', $alt );
+		return (bool) $sent;
+	}
+
+	/**
 	 * Whether an address was already emailed about a request during this page load.
 	 *
 	 * @param int    $entry_id Request.
