@@ -108,8 +108,8 @@ class OAT_Timer_Engine {
             return false;
         }
 
-        // Condition 1: time elapsed.
-        if ( time() < (int) $timer->expires_at ) {
+        // Condition 1: time elapsed, not counting the bylaw's holiday and election windows.
+        if ( ! OAT_Bbp_Clock::is_due( $timer ) ) {
             return false;
         }
 
@@ -141,6 +141,11 @@ class OAT_Timer_Engine {
 
         foreach ( $expired as $timer ) {
             $entry_id = (int) $timer->entry_id;
+
+            // A Bump Bump Pass timer inside a holiday or election window has not run out yet; it stays active.
+            if ( $timer->auto_action === 'auto_approve' && ! OAT_Bbp_Clock::is_due( $timer ) ) {
+                continue;
+            }
 
             if ( $timer->auto_action === 'auto_deny' ) {
                 OAT_Workflow_Engine::process_action(
