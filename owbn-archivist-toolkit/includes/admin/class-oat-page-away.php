@@ -128,7 +128,7 @@ class OAT_Page_Away {
 		echo '</fieldset>';
 		echo '<p><label>Start date <input type="date" name="oat_away_from"></label> <span class="description">(blank = now)</span> &nbsp; <label>End date <input type="date" name="oat_away_until"></label> <span class="description">(blank = until I turn it off)</span></p>';
 		echo '<p><label>Delegate (email of their account) <input type="email" name="oat_away_delegate" class="regular-text" placeholder="name@example.org"></label> <span class="description">only for Delegate</span></p>';
-		echo '<p><label>Message <span class="description">(goes in the Thursday report and the delegate email; a declined request shows it to the requester)</span><br><textarea name="oat_away_message" rows="3" class="large-text" maxlength="600"></textarea></label></p>';
+		echo '<p><label>Message <span class="description">(goes in the Thursday report and the delegate email; the requester reads it on their request and in an email)</span><br><textarea name="oat_away_message" rows="3" class="large-text" maxlength="600"></textarea></label></p>';
 		echo '<button class="button button-primary">' . esc_html( $open ? 'Replace the break' : 'Start the break' ) . '</button></form>';
 
 		$history = OAT_Coordinator_Break::history( $office, 8 );
