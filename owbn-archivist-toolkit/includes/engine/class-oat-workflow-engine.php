@@ -183,6 +183,9 @@ class OAT_Workflow_Engine {
         // decided before the step is announced, so the people it reaches are not told it is waiting for them.
         OAT_Coordinator_Break::consider_decline( $entry, $step_config );
 
+        // An office that is on hold or has handed its requests to a delegate tells the requester as the request reaches it.
+        OAT_Coordinator_Break::tell_requester( $entry, $step_config );
+
         // Assign users at this step.
         if ( ! empty( $step_config['assignee_role'] ) ) {
             $user_ids = self::resolve_assignees( $entry, $step_config['assignee_role'] );

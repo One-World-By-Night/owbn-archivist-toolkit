@@ -280,6 +280,9 @@ class OAT_Coordinator_Break {
 			self::apply_to_waiting( self::find( $id ) );
 			self::tell_delegate( self::find( $id ) );
 		}
+		if ( $starts <= $now ) {
+			self::tell_waiting( self::find( $id ) );
+		}
 		return $id;
 	}
 
@@ -360,10 +363,7 @@ class OAT_Coordinator_Break {
 	 * @param array  $step_config The step it reached.
 	 */
 	public static function consider_decline( $entry, $step_config ) {
-		if ( empty( $step_config['timer']['auto_action'] ) || 'auto_approve' !== $step_config['timer']['auto_action'] ) {
-			return;
-		}
-		if ( empty( $step_config['assignee_role'] ) || false === strpos( $step_config['assignee_role'], '{coordinator_genre}' ) ) {
+		if ( ! self::is_review_step( $step_config ) ) {
 			return;
 		}
 		$offices = array_values( array_diff( OAT_Workflow_Engine::coordinator_offices( $entry ), array( 'archivist' ) ) );
@@ -375,6 +375,19 @@ class OAT_Coordinator_Break {
 			return;
 		}
 		self::$queue[ (int) $entry->id ] = array( 'note' => self::decline_note( $rows[0] ), 'away' => self::decline_parts( $rows[0] ) );
+	}
+
+	/**
+	 * Whether a step is a Bump Bump Pass coordinator review: the step a break acts on.
+	 *
+	 * @param array $step_config The step.
+	 * @return bool
+	 */
+	private static function is_review_step( $step_config ) {
+		if ( empty( $step_config['timer']['auto_action'] ) || 'auto_approve' !== $step_config['timer']['auto_action'] ) {
+			return false;
+		}
+		return ! empty( $step_config['assignee_role'] ) && false !== strpos( $step_config['assignee_role'], '{coordinator_genre}' );
 	}
 
 	/**
@@ -466,6 +479,164 @@ class OAT_Coordinator_Break {
 			$done++;
 		}
 		return $done;
+	}
+
+	// ── Telling the requester ────────────────────────────────────────
+
+	/**
+	 * Called as a request reaches a step: tells the requester when it is a Bump Bump Pass coordinator step and an office it
+	 * waits on is on Hold all clocks, Hold all new requests or Delegate.
+	 *
+	 * @param object $entry       The request.
+	 * @param array  $step_config The step it reached.
+	 */
+	public static function tell_requester( $entry, $step_config ) {
+		if ( ! self::is_review_step( $step_config ) || self::is_declining( (int) $entry->id ) ) {
+			return;
+		}
+		$offices = array_values( array_diff( OAT_Workflow_Engine::coordinator_offices( $entry ), array( 'archivist' ) ) );
+		if ( ! $offices ) {
+			return;
+		}
+		$rows = array();
+		foreach ( array( self::MODE_PAUSE, self::MODE_HOLD_NEW, self::MODE_DELEGATE ) as $mode ) {
+			$rows = array_merge( $rows, self::active( $offices, $mode ) );
+		}
+		self::notice( $entry, array_values( array_filter( $rows, array( __CLASS__, 'speaks_for_office' ) ) ) );
+	}
+
+	/**
+	 * Whether a break is the Coordinator's own, so the requester is told the office is away. A Sub-Coordinator who hands
+	 * their own requests to someone does not make the office away.
+	 *
+	 * @param object $row A break.
+	 * @return bool
+	 */
+	private static function speaks_for_office( $row ) {
+		if ( self::MODE_DELEGATE !== $row->mode ) {
+			return true;
+		}
+		$seats = self::seats( (int) $row->user_id );
+		return isset( $seats[ $row->office ] ) && 'coordinator' === $seats[ $row->office ];
+	}
+
+	/**
+	 * Tells the requesters whose requests are already waiting on the office of a Hold all clocks or Delegate break that has
+	 * taken effect. A request is told once per break.
+	 *
+	 * @param object $row A running break.
+	 * @return int How many requesters were told.
+	 */
+	public static function tell_waiting( $row ) {
+		if ( ! in_array( $row->mode, array( self::MODE_PAUSE, self::MODE_DELEGATE ), true ) || ! self::is_running( $row ) || ! self::speaks_for_office( $row ) ) {
+			return 0;
+		}
+		global $wpdb;
+		$a = $wpdb->prefix . 'oat_assignees';
+		$e = $wpdb->prefix . 'oat_entries';
+		$ids = $wpdb->get_col( $wpdb->prepare(
+			"SELECT DISTINCT a.entry_id FROM {$a} a JOIN {$e} e ON e.id = a.entry_id AND e.current_step = a.step AND e.status = 'pending'
+			 WHERE a.user_id = %d AND a.status = 'pending'",
+			(int) $row->user_id
+		) );
+		$count = 0;
+		foreach ( (array) $ids as $entry_id ) {
+			$entry = OAT_Entry::find( (int) $entry_id );
+			if ( ! $entry || ! in_array( $row->office, OAT_Action_Approve::waiting_offices( $entry, $entry->current_step ), true ) ) {
+				continue;
+			}
+			if ( self::notice( $entry, array( $row ) ) ) {
+				$count++;
+			}
+		}
+		return $count;
+	}
+
+	/**
+	 * Puts a note on the request's timeline and emails the requester, for each break they have not been told about yet.
+	 *
+	 * @param object   $entry The request.
+	 * @param object[] $rows  The breaks it sits under.
+	 * @return bool Whether anyone was told.
+	 */
+	private static function notice( $entry, array $rows ) {
+		$id   = (int) $entry->id;
+		$told = array_filter( array_map( 'intval', explode( ',', (string) OAT_Entry_Meta::get( $id, 'away_told' ) ) ) );
+		$new  = array();
+		foreach ( $rows as $row ) {
+			if ( ! in_array( (int) $row->id, $told, true ) ) {
+				$new[] = $row;
+			}
+		}
+		if ( ! $new ) {
+			return false;
+		}
+		$parts = array();
+		foreach ( $new as $row ) {
+			$told[] = (int) $row->id;
+			$part   = self::notice_parts( $row );
+			$parts[] = $part;
+			OAT_Timeline::append( array(
+				'entry_id'        => $id,
+				'action_type'     => self::MODE_DELEGATE === $row->mode ? OAT_Constants::ACTION_DELEGATE : OAT_Constants::ACTION_HOLD,
+				'actor_id'        => null,
+				'step'            => $entry->current_step,
+				'visibility_tier' => OAT_Constants::TIER_STAFF,
+				'note'            => self::notice_note( $part ),
+			) );
+		}
+		OAT_Entry_Meta::set( $id, 'away_told', implode( ',', array_unique( $told ) ) );
+		/**
+		 * Fires when a request is told that an office it waits on is away.
+		 *
+		 * @param int     $entry_id Request id.
+		 * @param array[] $parts    One per break: office, until, message, mode, delegate.
+		 */
+		do_action( 'oat_entry_away_notice', $id, $parts );
+		return true;
+	}
+
+	/**
+	 * What the requester is told about a break, in pieces: the office, the last day of the break (empty when it has no end),
+	 * the coordinator's message (empty when there is none), the mode, and the delegate's name (empty unless Delegate).
+	 *
+	 * @param object $row The break.
+	 * @return array{office:string,until:string,message:string,mode:string,delegate:string}
+	 */
+	public static function notice_parts( $row ) {
+		$delegate = self::MODE_DELEGATE === $row->mode && $row->delegate_user_id ? get_userdata( (int) $row->delegate_user_id ) : null;
+		return self::decline_parts( $row ) + array(
+			'mode'     => (string) $row->mode,
+			'delegate' => $delegate ? $delegate->display_name : '',
+		);
+	}
+
+	/**
+	 * What the break means for the request, as one sentence: the clock stops, or the delegate can approve.
+	 *
+	 * @param array $part From notice_parts.
+	 * @param string $whose Who the request belongs to: "this" on the timeline, "your" in the email.
+	 * @return string
+	 */
+	public static function notice_effect( $part, $whose = 'this' ) {
+		if ( self::MODE_DELEGATE === $part['mode'] && '' !== $part['delegate'] ) {
+			return sprintf( '%s can approve in their place.', $part['delegate'] );
+		}
+		return sprintf( 'The 14-day clock on %s request stops while they are away and starts again when they are back.', $whose );
+	}
+
+	/**
+	 * The note on the request's timeline.
+	 *
+	 * @param array $part From notice_parts.
+	 * @return string
+	 */
+	public static function notice_note( $part ) {
+		$note = sprintf( 'The %s Coordinator is away%s. %s', $part['office'], '' !== $part['until'] ? ' until ' . $part['until'] : '', self::notice_effect( $part ) );
+		if ( '' !== $part['message'] ) {
+			$note .= ' ' . $part['message'];
+		}
+		return $note;
 	}
 
 	// ── Delegates ────────────────────────────────────────────────────
@@ -596,6 +767,10 @@ class OAT_Coordinator_Break {
 		}
 		foreach ( self::active( array(), self::MODE_DELEGATE ) as $row ) {
 			self::apply_to_waiting( $row );
+			self::tell_waiting( $row );
+		}
+		foreach ( self::active( array(), self::MODE_PAUSE ) as $row ) {
+			self::tell_waiting( $row );
 		}
 	}
 

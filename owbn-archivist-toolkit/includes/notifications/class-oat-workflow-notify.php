@@ -28,6 +28,55 @@ class OAT_Workflow_Notify {
 		add_action( 'oat_entry_denied', array( __CLASS__, 'on_denied' ), 30, 3 );
 		add_action( 'oat_entry_changes_requested', array( __CLASS__, 'on_changes_requested' ), 30, 3 );
 		add_action( 'oat_entry_step_assigned', array( __CLASS__, 'on_step_assigned' ), 30, 3 );
+		add_action( 'oat_entry_away_notice', array( __CLASS__, 'on_away_notice' ), 30, 2 );
+	}
+
+	/**
+	 * A request is waiting on an office whose Coordinator is away (Hold all clocks, Hold all new requests or Delegate):
+	 * tell the requester which office, until when, what it means for the request, and the Coordinator's message.
+	 *
+	 * @param int     $entry_id Request id.
+	 * @param array[] $parts    One per break, from OAT_Coordinator_Break::notice_parts.
+	 */
+	public static function on_away_notice( $entry_id, $parts ) {
+		if ( ! class_exists( 'OAT_Entry' ) || ( class_exists( 'OAT_Batch' ) && OAT_Batch::muted() ) || empty( $parts ) ) {
+			return;
+		}
+		$entry = OAT_Entry::find( (int) $entry_id );
+		if ( ! self::eligible( $entry ) || OAT_Constants::is_terminal_status( $entry->status ) ) {
+			return;
+		}
+		$targets = self::originator_addresses( $entry );
+		if ( empty( $targets ) ) {
+			return;
+		}
+
+		$label   = self::label( $entry );
+		$title   = OAT_Request_Title::for_entry( $entry );
+		$subject = 1 === count( $parts )
+			? sprintf( '[OWbN] %s: the %s Coordinator is away', $title, $parts[0]['office'] )
+			: sprintf( '[OWbN] %s: Coordinators are away', $title );
+
+		$lines = array();
+		foreach ( $parts as $part ) {
+			if ( $lines ) {
+				$lines[] = '';
+			}
+			$lines[] = sprintf( 'Your %s (#%d) is waiting on the %s Coordinator, who is away%s.', $label, (int) $entry->id, $part['office'], '' !== $part['until'] ? ' until ' . $part['until'] : '' );
+			$lines[] = OAT_Coordinator_Break::notice_effect( $part, 'your' );
+			if ( '' !== $part['message'] ) {
+				$lines[] = '';
+				$lines[] = self::plain( $part['message'] );
+			}
+		}
+		$lines[] = '';
+		$lines[] = 'Nothing is wrong with your request.';
+		$lines[] = '';
+		$lines[] = 'This is an automated notification from the OWbN Archivist Toolkit.';
+
+		foreach ( $targets as $to ) {
+			OAT_Notify_Mail::send( $to, $subject, implode( "\n", $lines ), (int) $entry->id );
+		}
 	}
 
 	/**
