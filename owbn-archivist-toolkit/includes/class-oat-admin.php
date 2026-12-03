@@ -77,6 +77,19 @@ class OAT_Admin {
             array( 'OAT_Page_Reports', 'render' )
         );
 
+        // Away: a coordinator's break settings; shown to coordinators, sub-coordinators, Exec and the Archivist.
+        $me = get_current_user_id();
+        if ( $me && ( OAT_Coordinator_Break::seats( $me ) || OAT_Coordinator_Break::is_oversight( $me ) ) ) {
+            add_submenu_page(
+                'oat-entries',
+                __( 'Away', 'owbn-archivist-toolkit' ),
+                __( 'Away', 'owbn-archivist-toolkit' ),
+                'read',
+                OAT_Page_Away::PAGE,
+                array( 'OAT_Page_Away', 'render' )
+            );
+        }
+
         add_submenu_page(
             'oat-entries',
             __( 'Untagged R&U', 'owbn-archivist-toolkit' ),

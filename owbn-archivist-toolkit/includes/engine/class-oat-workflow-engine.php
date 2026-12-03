@@ -185,6 +185,8 @@ class OAT_Workflow_Engine {
             foreach ( $user_ids as $uid ) {
                 OAT_Assignee::assign( (int) $entry->id, (int) $uid, $step_id );
             }
+            // A coordinator who handed their requests to someone has that person beside them on this one.
+            $user_ids = array_merge( $user_ids, OAT_Coordinator_Break::add_delegates( $entry, $step_id, array_map( 'intval', $user_ids ) ) );
             if ( ! empty( $user_ids ) ) {
                 /**
                  * Fires when people are assigned to the step a request has reached.
@@ -209,6 +211,9 @@ class OAT_Workflow_Engine {
                 'expires_at'    => time() + ( isset( $timer_config['duration'] ) ? (int) $timer_config['duration'] : 1209600 ),
             ) );
         }
+
+        // An office that is away and declines new requests declines this one once the request that brought it here ends.
+        OAT_Coordinator_Break::consider_decline( $entry, $step_config );
     }
 
     /**

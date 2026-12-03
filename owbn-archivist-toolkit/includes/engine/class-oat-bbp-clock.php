@@ -18,11 +18,12 @@ class OAT_Bbp_Clock {
 	/**
 	 * Every window that touches a span of time, merged and in order.
 	 *
-	 * @param int $from Span start (timestamp).
-	 * @param int $to   Span end (timestamp).
+	 * @param int     $from  Span start (timestamp).
+	 * @param int     $to    Span end (timestamp).
+	 * @param array[] $extra More windows to count, each array( start, end ).
 	 * @return array[] Each is array( start, end ): start inclusive, end exclusive, end null while the window has no end yet.
 	 */
-	public static function windows( $from, $to ) {
+	public static function windows( $from, $to, array $extra = array() ) {
 		$tz      = wp_timezone();
 		$first   = (int) ( new DateTimeImmutable( '@' . (int) $from ) )->setTimezone( $tz )->format( 'Y' ) - 1;
 		$last    = (int) ( new DateTimeImmutable( '@' . (int) $to ) )->setTimezone( $tz )->format( 'Y' ) + 1;
@@ -43,7 +44,7 @@ class OAT_Bbp_Clock {
 			$windows[] = array( $start, $end );
 		}
 
-		return self::merge( $windows );
+		return self::merge( array_merge( $windows, $extra ) );
 	}
 
 	/**
@@ -115,9 +116,10 @@ class OAT_Bbp_Clock {
 		$started = (int) $timer->started_at;
 		$base    = (int) $timer->expires_at;
 		$due     = $base;
+		$extra   = 'auto_approve' === ( $timer->auto_action ?? '' ) && isset( $timer->entry_id ) ? OAT_Coordinator_Break::pause_windows_for_timer( $timer ) : array();
 
 		for ( $pass = 0; $pass < 20; $pass++ ) {
-			$held = self::held_seconds( $started, $due );
+			$held = self::held_seconds( $started, $due, $extra );
 			if ( null === $held ) {
 				return null;
 			}
@@ -128,6 +130,20 @@ class OAT_Bbp_Clock {
 			$due = $next;
 		}
 		return $due;
+	}
+
+	/**
+	 * What a request page shows as the timer's expiry: the day the clock really runs out, or a note while it is held.
+	 *
+	 * @param object $timer A timer row.
+	 * @return int|string A timestamp, or text while the clock is held.
+	 */
+	public static function display_expires_at( $timer ) {
+		if ( 'auto_approve' !== ( $timer->auto_action ?? '' ) ) {
+			return (int) $timer->expires_at;
+		}
+		$due = self::effective_expires_at( $timer );
+		return null === $due ? 'Clock held; it starts again when the break or window ends' : $due;
 	}
 
 	/**
@@ -145,13 +161,14 @@ class OAT_Bbp_Clock {
 	/**
 	 * How much of a span the windows cover.
 	 *
-	 * @param int $from Span start.
-	 * @param int $to   Span end.
+	 * @param int     $from  Span start.
+	 * @param int     $to    Span end.
+	 * @param array[] $extra More windows to count.
 	 * @return int|null Seconds, or null when a window with no end yet begins inside the span.
 	 */
-	private static function held_seconds( $from, $to ) {
+	private static function held_seconds( $from, $to, array $extra = array() ) {
 		$held = 0;
-		foreach ( self::windows( $from, $to ) as $window ) {
+		foreach ( self::windows( $from, $to, $extra ) as $window ) {
 			if ( $window[0] >= $to ) {
 				continue;
 			}

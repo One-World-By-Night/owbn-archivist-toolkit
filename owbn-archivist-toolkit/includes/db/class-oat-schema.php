@@ -114,8 +114,10 @@ class OAT_Schema {
             status varchar(50) NOT NULL DEFAULT 'pending',
             assigned_at bigint(20) unsigned NOT NULL,
             acted_at bigint(20) unsigned DEFAULT NULL,
+            break_id bigint(20) unsigned DEFAULT NULL,
             PRIMARY KEY  (id),
             KEY idx_user_status (user_id,status),
+            KEY idx_break_id (break_id),
             KEY idx_entry_id (entry_id),
             KEY idx_entry_step (entry_id,step)
         ) {$charset};\n\n";
@@ -184,6 +186,24 @@ class OAT_Schema {
             PRIMARY KEY  (id),
             KEY idx_status_expires (status,expires_at),
             KEY idx_entry_id (entry_id)
+        ) {$charset};\n\n";
+
+        // ── oat_coordinator_breaks ──────────────────────────────────
+        $sql .= "CREATE TABLE {$prefix}oat_coordinator_breaks (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            user_id bigint(20) unsigned NOT NULL,
+            office varchar(100) NOT NULL,
+            mode varchar(20) NOT NULL,
+            starts_at bigint(20) unsigned NOT NULL,
+            ends_at bigint(20) unsigned DEFAULT NULL,
+            ended_at bigint(20) unsigned DEFAULT NULL,
+            delegate_user_id bigint(20) unsigned DEFAULT NULL,
+            message text DEFAULT NULL,
+            created_by bigint(20) unsigned NOT NULL,
+            created_at bigint(20) unsigned NOT NULL,
+            PRIMARY KEY  (id),
+            KEY idx_office_mode (office,mode),
+            KEY idx_user_id (user_id)
         ) {$charset};\n\n";
 
         // ── oat_entry_relationships ─────────────────────────────────
