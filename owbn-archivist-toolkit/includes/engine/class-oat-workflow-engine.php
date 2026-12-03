@@ -179,6 +179,10 @@ class OAT_Workflow_Engine {
         // Clear stale assignees from previous visits to this step.
         OAT_Assignee::clear_step( (int) $entry->id, $step_id );
 
+        // An office that is away and declines new requests declines this one once the request that brought it here ends;
+        // decided before the step is announced, so the people it reaches are not told it is waiting for them.
+        OAT_Coordinator_Break::consider_decline( $entry, $step_config );
+
         // Assign users at this step.
         if ( ! empty( $step_config['assignee_role'] ) ) {
             $user_ids = self::resolve_assignees( $entry, $step_config['assignee_role'] );
@@ -211,9 +215,6 @@ class OAT_Workflow_Engine {
                 'expires_at'    => time() + ( isset( $timer_config['duration'] ) ? (int) $timer_config['duration'] : 1209600 ),
             ) );
         }
-
-        // An office that is away and declines new requests declines this one once the request that brought it here ends.
-        OAT_Coordinator_Break::consider_decline( $entry, $step_config );
     }
 
     /**
