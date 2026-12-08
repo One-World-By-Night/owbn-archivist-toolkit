@@ -3,7 +3,7 @@
  * Plugin Name: OWbN Archivist Toolkit
  * Plugin URI: https://github.com/One-World-By-Night/owbn-archivist-toolkit
  * Description: Workflow engine for organizational requests and approvals.
- * Version:     1.18.7
+ * Version:     1.18.8
  * Author:      OWbN Web Team
  * License:     GPL-2.0-or-later
  * Text Domain: owbn-archivist-toolkit
@@ -12,7 +12,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'OAT_VERSION', '1.18.7' );
+define( 'OAT_VERSION', '1.18.8' );
 define( 'OAT_PLUGIN_FILE', __FILE__ );
 define( 'OAT_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'OAT_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -93,6 +93,9 @@ OAT_Registry_Hooks::init();
 
 // Chronicle Report → targeted Coordinator email on approval.
 OAT_Chronicle_Report_Notify::init();
+
+// Notify-level regulation rule → "for your information" email to the office the rule names, at final approval.
+OAT_Coordinator_Notice::init();
 
 // Global workflow notifications (all domains except chronicle reports):
 // approve/deny → originator, request-changes → the level it went back to.

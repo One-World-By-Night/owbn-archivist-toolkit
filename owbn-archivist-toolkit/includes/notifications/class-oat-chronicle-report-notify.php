@@ -312,7 +312,7 @@ class OAT_Chronicle_Report_Notify {
 	 *
 	 * @return string[]
 	 */
-	private static function resolve_emails( array $slugs ) {
+	public static function resolve_emails( array $slugs ) {
 		$emails = array();
 		if ( ! function_exists( 'owc_asc_get_users_by_role' ) ) {
 			return $emails;
