@@ -174,7 +174,9 @@ class OAT_Account_Sync {
                 ++$out['skipped'];
                 continue;
             }
-            $roles = array_values( array_map( 'strval', $a['roles'] ) );
+            // Written as owc_asc_cache_set() writes them: the owc_asc_cache_roles filter adds the roles this site derives
+            // (an Archivist Sub-Coordinator also holds exec/archivist/coordinator).
+            $roles = array_values( (array) apply_filters( 'owc_asc_cache_roles', array_values( array_map( 'strval', $a['roles'] ) ), $user->ID ) );
             $here  = get_user_meta( $user->ID, OWC_ASC_CACHE_KEY, true );
             $want  = $roles;
             sort( $want );
