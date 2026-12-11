@@ -3,7 +3,7 @@
  * Plugin Name: OWbN Archivist Toolkit
  * Plugin URI: https://github.com/One-World-By-Night/owbn-archivist-toolkit
  * Description: Workflow engine for organizational requests and approvals.
- * Version:     1.18.11
+ * Version:     1.18.12
  * Author:      OWbN Web Team
  * License:     GPL-2.0-or-later
  * Text Domain: owbn-archivist-toolkit
@@ -12,7 +12,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'OAT_VERSION', '1.18.11' );
+define( 'OAT_VERSION', '1.18.12' );
 define( 'OAT_PLUGIN_FILE', __FILE__ );
 define( 'OAT_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'OAT_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -54,15 +54,21 @@ add_action( 'init', function() {
     }
 } );
 
-// exec/archivist/sub-coordinator inherits the same rights as exec/archivist/coordinator.
+// Archivist sub-coordinators, and Membership sub-coordinators and staff, hold their office's coordinator role.
 add_filter( 'owc_asc_cache_roles', function( $roles, $user_id ) {
     if ( ! is_array( $roles ) ) {
         return $roles;
     }
-    $lower = array_map( 'strtolower', $roles );
-    if ( in_array( 'exec/archivist/sub-coordinator', $lower, true )
-        && ! in_array( 'exec/archivist/coordinator', $lower, true ) ) {
-        $roles[] = 'exec/archivist/coordinator';
+    $lower  = array_map( 'strtolower', $roles );
+    $derive = array(
+        'exec/archivist/coordinator'  => array( 'exec/archivist/sub-coordinator' ),
+        'exec/membership/coordinator' => array( 'exec/membership/sub-coordinator', 'exec/membership/staff' ),
+    );
+    foreach ( $derive as $coordinator => $from ) {
+        if ( array_intersect( $from, $lower ) && ! in_array( $coordinator, $lower, true ) ) {
+            $roles[] = $coordinator;
+            $lower[] = $coordinator;
+        }
     }
     return $roles;
 }, 10, 2 );
