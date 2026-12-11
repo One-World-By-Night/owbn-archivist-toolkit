@@ -23,6 +23,21 @@ class OAT_Notify_Mail {
 	 */
 	private static $sent = array();
 
+	/**
+	 * HTML made ready for plain text without losing its line breaks: a paragraph or heading end becomes a blank line, a line
+	 * break, list item or table row end a new line. Run wp_strip_all_tags on the result (it keeps newlines).
+	 *
+	 * @param string $html Stored text, HTML or plain.
+	 * @return string
+	 */
+	public static function breaks_to_text( $html ) {
+		$t = str_replace( array( "\r\n", "\r" ), "\n", (string) $html );
+		$t = preg_replace( '#<br\s*/?>#i', "\n", $t );
+		$t = preg_replace( '#</(p|h[1-6]|blockquote|ul|ol)>#i', "\n\n", $t );
+		$t = preg_replace( '#</(li|div|tr)>#i', "\n", $t );
+		return preg_replace( "/\n{3,}/", "\n\n", $t );
+	}
+
 	public static function init() {
 		add_action( self::CRON, array( __CLASS__, 'send_digests' ) );
 		add_action( 'init', array( __CLASS__, 'schedule' ) );

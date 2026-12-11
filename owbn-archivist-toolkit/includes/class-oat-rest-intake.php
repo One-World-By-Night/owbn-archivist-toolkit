@@ -307,7 +307,8 @@ class OAT_REST_Intake {
 			case 'number':
 				return preg_replace( '/[^0-9.\-]/', '', $value );
 			default:
-				return sanitize_text_field( $value );
+				// Keeps line breaks; a one-line value has none.
+				return sanitize_textarea_field( $value );
 		}
 	}
 }

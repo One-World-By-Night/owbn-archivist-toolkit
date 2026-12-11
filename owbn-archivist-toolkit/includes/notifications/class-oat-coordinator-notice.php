@@ -192,7 +192,7 @@ class OAT_Coordinator_Notice {
 	}
 
 	private static function plain( $html ) {
-		$t = trim( html_entity_decode( wp_strip_all_tags( (string) $html ), ENT_QUOTES, 'UTF-8' ) );
+		$t = trim( html_entity_decode( wp_strip_all_tags( OAT_Notify_Mail::breaks_to_text( (string) $html ) ), ENT_QUOTES, 'UTF-8' ) );
 		return '' === $t ? '—' : $t;
 	}
 }

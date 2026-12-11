@@ -582,7 +582,7 @@ class OAT_Workflow_Notify {
 	 * @return string
 	 */
 	private static function plain( $html ) {
-		$t = trim( wp_strip_all_tags( (string) $html ) );
+		$t = trim( wp_strip_all_tags( OAT_Notify_Mail::breaks_to_text( (string) $html ) ) );
 		return '' === $t ? '—' : $t;
 	}
 }
