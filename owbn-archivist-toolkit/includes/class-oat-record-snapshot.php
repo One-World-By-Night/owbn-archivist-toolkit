@@ -132,6 +132,8 @@ class OAT_Record_Snapshot {
 		}
 
 		// Store snapshot.
-		OAT_Entry_Meta::set( (int) $entry->id, '_oat_record_snapshot', wp_json_encode( $snapshot ) );
+		// OAT_Entry_Meta::set() unslashes and runs wp_kses_post: the JSON is slashed, and its <, >, &, ' and " are written as
+		// \u escapes, so it is stored exactly, line breaks included.
+		OAT_Entry_Meta::set( (int) $entry->id, '_oat_record_snapshot', wp_slash( wp_json_encode( $snapshot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ) ) );
 	}
 }
