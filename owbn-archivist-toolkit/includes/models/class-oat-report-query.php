@@ -73,7 +73,7 @@ class OAT_Report_Query {
 	/**
 	 * Build the "owned entry" predicate: restrict R&U entries to those the
 	 * viewer's coordinator office OWNS (via oat_entry_coordinators), unless the
-	 * viewer is global, toggled Show All, or holds no coordinator office.
+	 * viewer is global or holds no coordinator office. There is no Show All.
 	 *
 	 * Chronicle staff own every R&U on their chronicle's characters, so their
 	 * chronicle is OR-ed in.
@@ -88,7 +88,7 @@ class OAT_Report_Query {
 	 * @return string  SQL fragment (no leading AND), or ''.
 	 */
 	private static function build_owned_entry_where( $scope, $entry_alias = 'e', $char_alias = 'c' ) {
-		if ( ! $scope || ! empty( $scope['is_global'] ) || ! empty( $scope['show_all'] ) ) {
+		if ( ! $scope || ! empty( $scope['is_global'] ) ) {
 			return '';
 		}
 

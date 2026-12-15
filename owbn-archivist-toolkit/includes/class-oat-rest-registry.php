@@ -204,12 +204,10 @@ class OAT_REST_Registry {
         $viewer_genres = array_map( 'strtolower', self::get_viewer_genres() );
 
         // Ownership filter: a pure coordinator sees only R&U items their office
-        // owns, unless Show All. Archivist, the character's owner, and chronicle
-        // staff (who own everything in their chronicle) are unaffected.
-        $show_all      = (bool) $request->get_param( 'show_all' );
-        $ctx           = self::owned_filter_context( $character, $show_all );
-        $coord_context = $ctx['can_show_all'];
-        $apply_owned   = $ctx['apply'];
+        // owns. Archivist, the character's owner, and chronicle staff (who own
+        // everything in their chronicle) are unaffected.
+        $ctx         = self::owned_filter_context( $character );
+        $apply_owned = $ctx['apply'];
 
         $entries_data = array();
         foreach ( $entries as $entry ) {
@@ -243,8 +241,8 @@ class OAT_REST_Registry {
             'character'    => self::format_character_full( $character ),
             'grants'       => self::format_grants( $grants ),
             'entries'      => $entries_data,
-            'can_show_all' => $coord_context,
-            'show_all'     => $show_all,
+            'can_show_all' => false,
+            'show_all'     => false,
         ), 200 );
     }
 
@@ -544,11 +542,15 @@ class OAT_REST_Registry {
      * viewer on a given character. Shared by the REST endpoint and owbn-client's
      * local registry path so both behave identically.
      *
+     * There is no Show All for a coordinator: only the global offices (HC, AHC1, AHC2, Admin, Archivist, Web) see every
+     * request on a character, and they are never filtered. $show_all is ignored; it stays so older callers keep working.
+     *
      * @param object $character
-     * @param bool   $show_all
-     * @return array { apply: bool, genres: string[], can_show_all: bool }
+     * @param bool   $show_all Ignored.
+     * @return array { apply: bool, genres: string[], can_show_all: false }
      */
     public static function owned_filter_context( $character, $show_all = false ) {
+        unset( $show_all );
         $roles   = OAT_Authorization::get_character_search_roles();
         $user_id = get_current_user_id();
         $genres  = array_map( 'strtolower', self::get_viewer_genres() );
@@ -562,9 +564,9 @@ class OAT_REST_Registry {
             && in_array( 'coordinator', $roles, true ) && ! empty( $genres );
 
         return array(
-            'apply'        => $coord_context && ! $show_all,
+            'apply'        => $coord_context,
             'genres'       => $genres,
-            'can_show_all' => $coord_context,
+            'can_show_all' => false,
         );
     }
 

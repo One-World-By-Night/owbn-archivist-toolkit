@@ -18,7 +18,7 @@ class OAT_Page_Reports {
 	 *     'roles'         => string[],    All qualifying ASC role paths (for checkbox UI).
 	 *   }
 	 */
-	public static function get_user_scope( $selected_roles = array(), $show_all = false ) {
+	public static function get_user_scope( $selected_roles = array() ) {
 		// WP admin = global.  Other global roles (exec/archivist) detected via ASC loop below.
 		if ( current_user_can( 'manage_options' ) ) {
 			return array(
@@ -28,7 +28,6 @@ class OAT_Page_Reports {
 				'roles'              => array(),
 				'coordinator_genres' => array(),
 				'staff_chronicles'   => array(),
-				'show_all'           => (bool) $show_all,
 			);
 		}
 
@@ -39,9 +38,9 @@ class OAT_Page_Reports {
 		$all_roles   = array();
 
 		foreach ( $asc_roles as $role ) {
-			// Exec-level oversight = global: the archivist, web, head-coordinator, ahc1, ahc2,
-			// admin and membership coordinators, and exec/archivist/staff.
-			if ( preg_match( '#^exec/(archivist|web|head-coordinator|ahc1|ahc2|admin|membership)/coordinator$#i', $role )
+			// Exec-level oversight = global: the archivist, web, head-coordinator, ahc1, ahc2 and
+			// admin coordinators, and exec/archivist/staff. No one else sees every request.
+			if ( preg_match( '#^exec/(archivist|web|head-coordinator|ahc1|ahc2|admin)/coordinator$#i', $role )
 				|| preg_match( '#^exec/archivist/staff$#i', $role ) ) {
 				$is_global = true;
 			}
@@ -69,7 +68,6 @@ class OAT_Page_Reports {
 				'roles'              => $all_roles,
 				'coordinator_genres' => array(),
 				'staff_chronicles'   => array(),
-				'show_all'           => (bool) $show_all,
 			);
 		}
 
@@ -94,7 +92,6 @@ class OAT_Page_Reports {
 			'roles'              => $all_roles,
 			'coordinator_genres' => $coordinator_genres,
 			'staff_chronicles'   => $staff_chronicles,
-			'show_all'           => (bool) $show_all,
 		);
 	}
 
@@ -140,15 +137,6 @@ class OAT_Page_Reports {
 		return array_map( 'sanitize_text_field', $_GET['scope_roles'] );
 	}
 
-	/**
-	 * Read the Show All toggle from the request.
-	 *
-	 * @return bool
-	 */
-	private static function get_show_all() {
-		return ! empty( $_GET['show_all'] );
-	}
-
 	// ─── CSV Export ──────────────────────────────────────────────────
 
 	/**
@@ -160,7 +148,7 @@ class OAT_Page_Reports {
 			return;
 		}
 
-		$scope = self::get_user_scope( self::get_selected_roles(), self::get_show_all() );
+		$scope = self::get_user_scope( self::get_selected_roles() );
 		if ( ! $scope ) {
 			return;
 		}
@@ -322,8 +310,7 @@ class OAT_Page_Reports {
 	 */
 	public static function render() {
 		$selected_roles = self::get_selected_roles();
-		$show_all       = self::get_show_all();
-		$scope          = self::get_user_scope( $selected_roles, $show_all );
+		$scope          = self::get_user_scope( $selected_roles );
 
 		if ( ! $scope ) {
 			wp_die( 'You do not have permission to view reports.' );
