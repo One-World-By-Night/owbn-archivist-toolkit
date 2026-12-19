@@ -220,7 +220,7 @@ class OAT_Account_Sync {
                 return array();
             }
             $ids = $wpdb->get_col( $wpdb->prepare(
-                "SELECT id FROM {$c} WHERE ( wp_user_id IS NULL OR wp_user_id = 0 ) AND LOWER(TRIM(player_email)) = %s",
+                "SELECT id FROM {$c} WHERE merged_into_id IS NULL AND ( wp_user_id IS NULL OR wp_user_id = 0 ) AND LOWER(TRIM(player_email)) = %s",
                 $email
             ) );
             $rows = array();
@@ -232,7 +232,7 @@ class OAT_Account_Sync {
         $rows = $wpdb->get_results(
             "SELECT c.id AS character_id, MIN(x.ID) AS user_id
                FROM {$c} c JOIN {$wpdb->users} x ON LOWER(TRIM(x.user_email)) = LOWER(TRIM(c.player_email))
-              WHERE ( c.wp_user_id IS NULL OR c.wp_user_id = 0 ) AND TRIM(c.player_email) <> '' AND x.ID <> 1
+              WHERE c.merged_into_id IS NULL AND ( c.wp_user_id IS NULL OR c.wp_user_id = 0 ) AND TRIM(c.player_email) <> '' AND x.ID <> 1
               GROUP BY c.id HAVING COUNT(*) = 1",
             ARRAY_A
         );
@@ -253,7 +253,7 @@ class OAT_Account_Sync {
         foreach ( self::linkable( $user_id ) as $row ) {
             $n = (int) $wpdb->query( $wpdb->prepare(
                 "UPDATE {$c} SET wp_user_id = %d, updated_at = %d
-                  WHERE id = %d AND ( wp_user_id IS NULL OR wp_user_id = 0 )
+                  WHERE id = %d AND merged_into_id IS NULL AND ( wp_user_id IS NULL OR wp_user_id = 0 )
                     AND LOWER(TRIM(player_email)) = ( SELECT LOWER(TRIM(user_email)) FROM {$wpdb->users} WHERE ID = %d )",
                 (int) $row['user_id'],
                 time(),

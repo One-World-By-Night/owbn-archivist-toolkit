@@ -334,34 +334,8 @@ class OAT_Schema {
             KEY idx_expires_at (expires_at)
         ) {$charset};\n\n";
 
-        // ── oat_characters ──────────────────────────────────────────
-        $sql .= "CREATE TABLE {$prefix}oat_characters (
-            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-            uuid char(36) NOT NULL,
-            external_uuid char(36) DEFAULT NULL,
-            character_name varchar(255) DEFAULT NULL,
-            wp_user_id bigint(20) unsigned DEFAULT NULL,
-            player_email varchar(255) NOT NULL,
-            player_name varchar(255) NOT NULL,
-            chronicle_slug varchar(100) DEFAULT NULL,
-            pc_npc varchar(3) NOT NULL DEFAULT 'pc',
-            creature_type varchar(100) DEFAULT NULL,
-            creature_sub_type varchar(100) DEFAULT NULL,
-            creature_variant varchar(100) NOT NULL DEFAULT '',
-            status varchar(50) NOT NULL DEFAULT 'active',
-            creature_genre varchar(50) NOT NULL DEFAULT '',
-            npc_coordinator varchar(100) DEFAULT NULL,
-            npc_type varchar(50) DEFAULT NULL,
-            fame_json longtext DEFAULT NULL,
-            connections_json longtext DEFAULT NULL,
-            created_at bigint(20) unsigned NOT NULL,
-            updated_at bigint(20) unsigned NOT NULL,
-            PRIMARY KEY  (id),
-            UNIQUE KEY idx_uuid (uuid),
-            UNIQUE KEY idx_external_uuid (external_uuid),
-            KEY idx_wp_user_id (wp_user_id),
-            KEY idx_creature_genre (creature_genre)
-        ) {$charset};\n\n";
+        $sql .= self::characters_sql( $prefix, $charset );
+        $sql .= self::character_merges_sql( $prefix, $charset );
 
         // ── Rules Engine ────────────────────────────────────────────
         $sql .= "CREATE TABLE {$prefix}oat_rules (
@@ -386,5 +360,76 @@ class OAT_Schema {
         ) {$charset};\n\n";
 
         return $sql;
+    }
+
+    /**
+     * The tables the character merge needs: the characters table (which gained merged_into_id, merged_at and merged_by) and
+     * the merge ledger. Run on their own at start-up so a deploy cannot leave a request querying a column that is not there yet.
+     *
+     * @return string
+     */
+    public static function get_merge_tables() {
+        global $wpdb;
+        return self::characters_sql( $wpdb->prefix, $wpdb->get_charset_collate() ) . self::character_merges_sql( $wpdb->prefix, $wpdb->get_charset_collate() );
+    }
+
+    /**
+     * oat_characters. A character merged into another keeps its row and id and its uuid, with merged_into_id set to the
+     * character it became part of (its alias row); lookups follow it and every list leaves it out.
+     */
+    private static function characters_sql( $prefix, $charset ) {
+        return "CREATE TABLE {$prefix}oat_characters (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            uuid char(36) NOT NULL,
+            external_uuid char(36) DEFAULT NULL,
+            character_name varchar(255) DEFAULT NULL,
+            wp_user_id bigint(20) unsigned DEFAULT NULL,
+            player_email varchar(255) NOT NULL,
+            player_name varchar(255) NOT NULL,
+            chronicle_slug varchar(100) DEFAULT NULL,
+            pc_npc varchar(3) NOT NULL DEFAULT 'pc',
+            creature_type varchar(100) DEFAULT NULL,
+            creature_sub_type varchar(100) DEFAULT NULL,
+            creature_variant varchar(100) NOT NULL DEFAULT '',
+            status varchar(50) NOT NULL DEFAULT 'active',
+            creature_genre varchar(50) NOT NULL DEFAULT '',
+            npc_coordinator varchar(100) DEFAULT NULL,
+            npc_type varchar(50) DEFAULT NULL,
+            fame_json longtext DEFAULT NULL,
+            connections_json longtext DEFAULT NULL,
+            merged_into_id bigint(20) unsigned DEFAULT NULL,
+            merged_at bigint(20) unsigned DEFAULT NULL,
+            merged_by bigint(20) unsigned DEFAULT NULL,
+            created_at bigint(20) unsigned NOT NULL,
+            updated_at bigint(20) unsigned NOT NULL,
+            PRIMARY KEY  (id),
+            UNIQUE KEY idx_uuid (uuid),
+            UNIQUE KEY idx_external_uuid (external_uuid),
+            KEY idx_wp_user_id (wp_user_id),
+            KEY idx_creature_genre (creature_genre),
+            KEY idx_merged_into_id (merged_into_id)
+        ) {$charset};\n\n";
+    }
+
+    /**
+     * oat_character_merges: one row per merge, holding every row the merge moved or changed (moved_json) so it can be undone.
+     */
+    private static function character_merges_sql( $prefix, $charset ) {
+        return "CREATE TABLE {$prefix}oat_character_merges (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            survivor_id bigint(20) unsigned NOT NULL,
+            alias_id bigint(20) unsigned NOT NULL,
+            alias_uuid char(36) NOT NULL,
+            reason text DEFAULT NULL,
+            choices_json longtext DEFAULT NULL,
+            moved_json longtext DEFAULT NULL,
+            merged_by bigint(20) unsigned NOT NULL,
+            merged_at bigint(20) unsigned NOT NULL,
+            undone_by bigint(20) unsigned DEFAULT NULL,
+            undone_at bigint(20) unsigned DEFAULT NULL,
+            PRIMARY KEY  (id),
+            KEY idx_survivor_id (survivor_id),
+            KEY idx_alias_id (alias_id)
+        ) {$charset};\n\n";
     }
 }

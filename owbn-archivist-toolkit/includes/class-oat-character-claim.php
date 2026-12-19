@@ -37,7 +37,7 @@ class OAT_Character_Claim {
 	 */
 	private static function claimable_sql( $alias = 'c' ) {
 		global $wpdb;
-		return "( {$alias}.wp_user_id IS NULL OR {$alias}.wp_user_id = 0 ) AND LOWER({$alias}.pc_npc) = 'pc' AND TRIM({$alias}.player_email) <> ''"
+		return "( {$alias}.wp_user_id IS NULL OR {$alias}.wp_user_id = 0 ) AND {$alias}.merged_into_id IS NULL AND LOWER({$alias}.pc_npc) = 'pc' AND TRIM({$alias}.player_email) <> ''"
 			. " AND NOT EXISTS ( SELECT 1 FROM {$wpdb->users} u WHERE u.user_email = TRIM({$alias}.player_email) )";
 	}
 
@@ -209,7 +209,7 @@ class OAT_Character_Claim {
 
 		$c = $wpdb->prefix . 'oat_characters';
 		$n = (int) $wpdb->query( $wpdb->prepare(
-			"UPDATE {$c} SET wp_user_id = %d, updated_at = %d WHERE id = %d AND ( wp_user_id IS NULL OR wp_user_id = 0 ) AND LOWER(pc_npc) = 'pc' AND LOWER(TRIM(player_email)) = %s",
+			"UPDATE {$c} SET wp_user_id = %d, updated_at = %d WHERE id = %d AND merged_into_id IS NULL AND ( wp_user_id IS NULL OR wp_user_id = 0 ) AND LOWER(pc_npc) = 'pc' AND LOWER(TRIM(player_email)) = %s",
 			(int) $user->ID,
 			time(),
 			(int) $character->id,

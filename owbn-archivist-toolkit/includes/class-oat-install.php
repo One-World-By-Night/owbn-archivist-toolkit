@@ -38,6 +38,30 @@ class OAT_Install {
         update_option( 'oat_db_version', OAT_DB_VERSION );
     }
 
+    /**
+     * Adds the character-merge column and ledger table the first time this code runs, on any request.
+     *
+     * The full upgrade waits for a wp-admin request, but the character queries already leave out merged characters, so a site
+     * that took the new code and nobody had opened wp-admin yet would query a column that is not there. This adds only the two
+     * tables the merge needs, once, and does not touch the installed DB version (the full upgrade still runs at admin_init).
+     */
+    public static function ensure_merge_schema() {
+        if ( get_option( 'oat_merge_schema' ) === OAT_MERGE_SCHEMA ) {
+            return;
+        }
+        // One request does it; a second one arriving at the same moment waits for the next page load.
+        if ( ! add_option( 'oat_merge_schema_lock', time(), '', 'no' ) ) {
+            if ( time() - (int) get_option( 'oat_merge_schema_lock' ) < 120 ) {
+                return;
+            }
+            update_option( 'oat_merge_schema_lock', time(), false );
+        }
+        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+        dbDelta( OAT_Schema::get_merge_tables() );
+        update_option( 'oat_merge_schema', OAT_MERGE_SCHEMA, false );
+        delete_option( 'oat_merge_schema_lock' );
+    }
+
     public static function check_version() {
         $installed = get_option( 'oat_db_version', '0' );
         if ( version_compare( $installed, OAT_DB_VERSION, '<' ) ) {

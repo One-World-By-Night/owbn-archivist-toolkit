@@ -191,6 +191,8 @@ class OAT_REST_Registry {
         if ( ! $character ) {
             return new WP_Error( 'not_found', 'Character not found.', array( 'status' => 404 ) );
         }
+        // An id that was merged into another character answers as that character.
+        $character_id = (int) $character->id;
 
         // Check access: viewer must have a grant for this character, or be archivist, or own the character.
         if ( ! self::can_view_character( $character ) ) {
@@ -256,6 +258,7 @@ class OAT_REST_Registry {
         if ( ! $character ) {
             return new WP_Error( 'not_found', 'Character not found.', array( 'status' => 404 ) );
         }
+        $character_id = (int) $character->id;
 
         $data = OAT_Registry::get_public_registry( $character_id );
 
@@ -283,6 +286,7 @@ class OAT_REST_Registry {
         if ( ! $character ) {
             return new WP_Error( 'not_found', 'Character not found.', array( 'status' => 404 ) );
         }
+        $character_id = (int) $character->id; // a grant belongs on the character, not on a merged duplicate of it
 
         // Staff can only grant on their own chronicle's characters.
         if ( ! self::can_manage_grants( $character ) ) {
@@ -386,14 +390,14 @@ class OAT_REST_Registry {
             return OAT_Authorization::denied( "Only the chronicle's HST, the office's Coordinator for an office NPC, or the Archivist can mark a character dead." );
         }
 
-        $result = OAT_Character::update( $character_id, $update );
+        $result = OAT_Character::update( (int) $character->id, $update );
 
         if ( ! $result ) {
             return new WP_Error( 'update_failed', 'Character update failed.', array( 'status' => 500 ) );
         }
 
         // Return refreshed character data.
-        $updated = OAT_Character::find( $character_id );
+        $updated = OAT_Character::find( (int) $character->id );
         return new WP_REST_Response( array(
             'success'   => true,
             'character' => self::format_character_full( $updated ),
@@ -620,7 +624,20 @@ class OAT_REST_Registry {
             'status'         => $c->status,
             'entry_counts'   => isset( $c->entry_counts ) ? $c->entry_counts : array(),
             'is_owner'       => $user_id && (int) $c->wp_user_id === $user_id,
-        );
+        ) + self::merged_from( $c );
+    }
+
+    /**
+     * When the character was found through an id or UUID that was merged into it, say so, so a caller can update its copy.
+     *
+     * @param object $c Character row from OAT_Character::find().
+     * @return array merged_from => [ id, uuid ], or nothing.
+     */
+    private static function merged_from( $c ) {
+        if ( empty( $c->merged_from_id ) ) {
+            return array();
+        }
+        return array( 'merged_from' => array( 'id' => (int) $c->merged_from_id, 'uuid' => (string) $c->merged_from_uuid ) );
     }
 
     private static function format_character_full( $c ) {
@@ -644,7 +661,7 @@ class OAT_REST_Registry {
             'entry_counts'      => isset( $c->entry_counts ) ? $c->entry_counts : array(),
             'is_owner'          => $user_id && (int) $c->wp_user_id === $user_id,
             'can_edit'          => self::can_manage_character( $c ),
-        );
+        ) + self::merged_from( $c );
     }
 
     private static function format_grants( $grants ) {

@@ -90,6 +90,16 @@ class OAT_Admin {
             );
         }
 
+        // Merge Characters: two records of one character become one (Archivist only).
+        add_submenu_page(
+            'oat-entries',
+            __( 'Merge Characters', 'owbn-archivist-toolkit' ),
+            __( 'Merge Characters', 'owbn-archivist-toolkit' ),
+            OAT_Constants::CAP_ARCHIVIST,
+            OAT_Page_Character_Merge::PAGE,
+            array( 'OAT_Page_Character_Merge', 'render' )
+        );
+
         add_submenu_page(
             'oat-entries',
             __( 'Untagged R&U', 'owbn-archivist-toolkit' ),

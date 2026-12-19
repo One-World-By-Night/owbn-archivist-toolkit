@@ -14,7 +14,7 @@ class OAT_Registry {
         global $wpdb;
         $table = $wpdb->prefix . 'oat_characters';
         return $wpdb->get_results( $wpdb->prepare(
-            "SELECT * FROM {$table} WHERE wp_user_id = %d ORDER BY character_name ASC",
+            "SELECT * FROM {$table} WHERE wp_user_id = %d AND merged_into_id IS NULL ORDER BY character_name ASC",
             $user_id
         ) );
     }
@@ -34,7 +34,8 @@ class OAT_Registry {
         return $wpdb->get_results( $wpdb->prepare(
             "SELECT c.* FROM {$table} c
              INNER JOIN {$grants} g ON c.id = g.character_id
-             WHERE g.grant_type = 'chronicle'
+             WHERE c.merged_into_id IS NULL
+               AND g.grant_type = 'chronicle'
                AND g.grant_value = %s
                AND (g.starts_at IS NULL OR g.starts_at <= %d)
                AND (g.expires_at IS NULL OR g.expires_at >= %d)
@@ -61,7 +62,8 @@ class OAT_Registry {
         return $wpdb->get_results( $wpdb->prepare(
             "SELECT c.* FROM {$table} c
              INNER JOIN {$grants} g ON c.id = g.character_id
-             WHERE g.grant_type = 'coordinator'
+             WHERE c.merged_into_id IS NULL
+               AND g.grant_type = 'coordinator'
                AND g.grant_value = %s
                AND (g.starts_at IS NULL OR g.starts_at <= %d)
                AND (g.expires_at IS NULL OR g.expires_at >= %d)
@@ -289,7 +291,7 @@ class OAT_Registry {
 
         if ( 'mine' === $scope ) {
             $count = (int) $wpdb->get_var( $wpdb->prepare(
-                "SELECT COUNT(*) FROM {$ct} WHERE wp_user_id = %d AND pc_npc = 'pc'",
+                "SELECT COUNT(*) FROM {$ct} WHERE wp_user_id = %d AND pc_npc = 'pc' AND merged_into_id IS NULL",
                 $user_id
             ) );
             $sections[] = array( 'key' => 'mine', 'label' => 'My Characters', 'count' => $count );
@@ -316,7 +318,7 @@ class OAT_Registry {
 
             $placeholders = implode( ',', array_fill( 0, count( $allowed_slugs ), '%s' ) );
             $rows = $wpdb->get_results( $wpdb->prepare(
-                "SELECT chronicle_slug, COUNT(*) as cnt FROM {$ct} WHERE chronicle_slug IN ({$placeholders}) GROUP BY chronicle_slug ORDER BY chronicle_slug",
+                "SELECT chronicle_slug, COUNT(*) as cnt FROM {$ct} WHERE chronicle_slug IN ({$placeholders}) AND merged_into_id IS NULL GROUP BY chronicle_slug ORDER BY chronicle_slug",
                 $allowed_slugs
             ) );
 
@@ -456,7 +458,7 @@ class OAT_Registry {
 
         // Build base WHERE for search term.
         $search_where = $wpdb->prepare(
-            "(c.character_name LIKE %s OR c.chronicle_slug LIKE %s OR c.player_name LIKE %s)",
+            "(c.character_name LIKE %s OR c.chronicle_slug LIKE %s OR c.player_name LIKE %s) AND c.merged_into_id IS NULL",
             $like, $like, $like
         );
 
@@ -660,7 +662,7 @@ class OAT_Registry {
     private static function get_all_characters() {
         global $wpdb;
         $table = $wpdb->prefix . 'oat_characters';
-        return $wpdb->get_results( "SELECT * FROM {$table} ORDER BY character_name ASC" );
+        return $wpdb->get_results( "SELECT * FROM {$table} WHERE merged_into_id IS NULL ORDER BY character_name ASC" );
     }
 
     /**

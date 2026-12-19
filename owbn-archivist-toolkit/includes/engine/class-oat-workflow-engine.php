@@ -622,12 +622,10 @@ class OAT_Workflow_Engine {
         return '';
     }
 
-    /** @return object|null */
+    /** @return object|null The entry's character; a merged one comes back as the character it was merged into. */
     protected static function character_for_entry( $entry ) {
-        global $wpdb;
-        $table = $wpdb->prefix . 'oat_characters';
         if ( ! empty( $entry->character_id ) ) {
-            $ch = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", (int) $entry->character_id ) );
+            $ch = OAT_Character::find( (int) $entry->character_id );
             if ( $ch ) {
                 return $ch;
             }
@@ -635,7 +633,7 @@ class OAT_Workflow_Engine {
         if ( class_exists( 'OAT_Entry_Meta' ) && isset( $entry->id ) ) {
             $uuid = OAT_Entry_Meta::get( (int) $entry->id, 'character_name' );
             if ( $uuid ) {
-                return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE uuid = %s", $uuid ) );
+                return OAT_Character::find_by_uuid( $uuid );
             }
         }
         return null;

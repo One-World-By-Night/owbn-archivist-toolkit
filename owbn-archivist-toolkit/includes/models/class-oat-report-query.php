@@ -31,11 +31,15 @@ class OAT_Report_Query {
 		$prefix = $alias ? "{$alias}." : '';
 		$pc_npc = $args['pc_npc'] ?? 'pc';
 
+		// A character merged into another is counted once, as the one it was merged into: every report query starts here.
+		$where = array( "{$prefix}merged_into_id IS NULL" );
+
 		if ( 'all' === $pc_npc ) {
-			return array();
+			return $where;
 		}
 
-		return array( "{$prefix}pc_npc = '{$pc_npc}'" );
+		$where[] = "{$prefix}pc_npc = '{$pc_npc}'";
+		return $where;
 	}
 
 	/**

@@ -3,7 +3,7 @@
  * Plugin Name: OWbN Archivist Toolkit
  * Plugin URI: https://github.com/One-World-By-Night/owbn-archivist-toolkit
  * Description: Workflow engine for organizational requests and approvals.
- * Version:     1.18.13
+ * Version:     1.19.0
  * Author:      OWbN Web Team
  * License:     GPL-2.0-or-later
  * Text Domain: owbn-archivist-toolkit
@@ -12,11 +12,13 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'OAT_VERSION', '1.18.13' );
+define( 'OAT_VERSION', '1.19.0' );
 define( 'OAT_PLUGIN_FILE', __FILE__ );
 define( 'OAT_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'OAT_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
-define( 'OAT_DB_VERSION', '1.10.0' );
+define( 'OAT_DB_VERSION', '1.11.0' );
+// The character-merge schema (merged_into_id and the merge ledger); added at start-up, ahead of the full upgrade.
+define( 'OAT_MERGE_SCHEMA', '1' );
 
 // Autoloader.
 require_once OAT_PLUGIN_DIR . 'includes/class-oat-loader.php';
@@ -24,6 +26,9 @@ require_once OAT_PLUGIN_DIR . 'includes/class-oat-loader.php';
 // Activation / deactivation.
 register_activation_hook( __FILE__, array( 'OAT_Install', 'activate' ) );
 register_deactivation_hook( __FILE__, array( 'OAT_Uninstall', 'deactivate' ) );
+
+// The merge schema goes in on the first request after an update, wp-admin or not.
+add_action( 'plugins_loaded', array( 'OAT_Install', 'ensure_merge_schema' ), 20 );
 
 // Admin hooks.
 add_action( 'admin_menu', array( 'OAT_Admin', 'register_menus' ) );
@@ -36,6 +41,7 @@ add_action( 'admin_init', array( 'OAT_Page_Coordinator_Review', 'maybe_handle' )
 add_action( 'admin_init', array( 'OAT_Page_Taxonomy', 'maybe_handle_actions' ) );
 add_action( 'admin_init', array( 'OAT_Page_Settings', 'maybe_save' ) );
 add_action( 'admin_init', array( 'OAT_Page_Away', 'maybe_handle' ) );
+add_action( 'admin_init', array( 'OAT_Page_Character_Merge', 'maybe_handle' ) );
 OAT_Page_Taxonomy::init_ajax();
 
 // AJAX handlers.

@@ -30,38 +30,94 @@ class OAT_Character {
             substr( $hex, 8, 12 )
         );
     }
-    public static function find( $id ) {
+    /**
+     * SQL condition that leaves out a character merged into another (an alias).
+     *
+     * @param string $alias Table alias of the characters table ('' for none).
+     * @return string e.g. "c.merged_into_id IS NULL".
+     */
+    public static function live_sql( $alias = '' ) {
+        return ( '' !== $alias ? $alias . '.' : '' ) . 'merged_into_id IS NULL';
+    }
+
+    /**
+     * The row exactly as stored, an alias included (the merge tool and its undo need the alias row itself).
+     *
+     * @param int $id Character id.
+     * @return object|null
+     */
+    public static function find_raw( $id ) {
         global $wpdb;
         return $wpdb->get_row( $wpdb->prepare(
             'SELECT * FROM ' . self::table() . ' WHERE id = %d',
             $id
         ) );
     }
+
+    /**
+     * Follows a merged character (an alias) to the one it was merged into.
+     *
+     * The primary comes back carrying merged_from_id and merged_from_uuid, so a caller that was handed an old id or UUID can
+     * tell and pass it on. A row that is not an alias comes back as it is.
+     *
+     * @param object|null $row Row from the characters table.
+     * @return object|null
+     */
+    private static function follow( $row ) {
+        global $wpdb;
+        if ( ! $row || empty( $row->merged_into_id ) ) {
+            return $row;
+        }
+        $from = $row;
+        for ( $hops = 0; $hops < 5 && $row && ! empty( $row->merged_into_id ); $hops++ ) {
+            $row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::table() . ' WHERE id = %d', (int) $row->merged_into_id ) );
+        }
+        if ( $row && empty( $row->merged_into_id ) ) {
+            $row->merged_from_id   = (int) $from->id;
+            $row->merged_from_uuid = (string) $from->uuid;
+        }
+        return $row;
+    }
+
+    /**
+     * The id a write meant for this character belongs on: its own, or its primary's when it was merged.
+     *
+     * @param int $id Character id.
+     * @return int
+     */
+    public static function resolve_id( $id ) {
+        $row = self::follow( self::find_raw( (int) $id ) );
+        return $row ? (int) $row->id : (int) $id;
+    }
+
+    public static function find( $id ) {
+        return self::follow( self::find_raw( $id ) );
+    }
     public static function find_by_uuid( $uuid ) {
         global $wpdb;
-        return $wpdb->get_row( $wpdb->prepare(
+        return self::follow( $wpdb->get_row( $wpdb->prepare(
             'SELECT * FROM ' . self::table() . ' WHERE uuid = %s',
             $uuid
-        ) );
+        ) ) );
     }
     public static function find_by_external_uuid( $external_uuid ) {
         global $wpdb;
-        return $wpdb->get_row( $wpdb->prepare(
+        return self::follow( $wpdb->get_row( $wpdb->prepare(
             'SELECT * FROM ' . self::table() . ' WHERE external_uuid = %s',
             $external_uuid
-        ) );
+        ) ) );
     }
     public static function find_by_email( $email ) {
         global $wpdb;
         return $wpdb->get_results( $wpdb->prepare(
-            'SELECT * FROM ' . self::table() . ' WHERE player_email = %s ORDER BY created_at ASC',
+            'SELECT * FROM ' . self::table() . ' WHERE player_email = %s AND ' . self::live_sql() . ' ORDER BY created_at ASC',
             $email
         ) );
     }
     public static function for_chronicle( $chronicle_slug ) {
         global $wpdb;
         return $wpdb->get_results( $wpdb->prepare(
-            'SELECT * FROM ' . self::table() . ' WHERE chronicle_slug = %s ORDER BY character_name ASC',
+            'SELECT * FROM ' . self::table() . ' WHERE chronicle_slug = %s AND ' . self::live_sql() . ' ORDER BY character_name ASC',
             $chronicle_slug
         ) );
     }
@@ -157,6 +213,9 @@ class OAT_Character {
     public static function update( $id, $data ) {
         global $wpdb;
 
+        // A write meant for a merged character lands on the one it was merged into.
+        $id = self::resolve_id( $id );
+
         $allowed = array( 'external_uuid', 'character_name', 'wp_user_id', 'player_email', 'player_name', 'chronicle_slug', 'pc_npc', 'creature_type', 'creature_sub_type', 'creature_variant', 'creature_genre', 'status', 'npc_coordinator', 'npc_type', 'fame_json', 'connections_json' );
 
         $update = array();
@@ -244,7 +303,7 @@ class OAT_Character {
     public static function search( $term, $limit = 20 ) {
         global $wpdb;
         return $wpdb->get_results( $wpdb->prepare(
-            'SELECT * FROM ' . self::table() . ' WHERE character_name LIKE %s ORDER BY character_name ASC LIMIT %d',
+            'SELECT * FROM ' . self::table() . ' WHERE character_name LIKE %s AND ' . self::live_sql() . ' ORDER BY character_name ASC LIMIT %d',
             '%' . $wpdb->esc_like( $term ) . '%',
             $limit
         ) );
@@ -273,7 +332,7 @@ class OAT_Character {
         // Coordinator and archivist see everything.
         if ( in_array( $submitter_role, array( 'coordinator', 'archivist' ), true ) ) {
             return $wpdb->get_results( $wpdb->prepare(
-                "SELECT * FROM {$table} WHERE character_name LIKE %s ORDER BY character_name ASC LIMIT %d",
+                "SELECT * FROM {$table} WHERE character_name LIKE %s AND " . self::live_sql() . " ORDER BY character_name ASC LIMIT %d",
                 $like,
                 $limit
             ) );
@@ -292,7 +351,7 @@ class OAT_Character {
             $args[]       = $limit;
 
             return $wpdb->get_results( $wpdb->prepare(
-                "SELECT * FROM {$table} WHERE chronicle_slug IN ({$placeholders}) AND character_name LIKE %s ORDER BY character_name ASC LIMIT %d",
+                "SELECT * FROM {$table} WHERE chronicle_slug IN ({$placeholders}) AND character_name LIKE %s AND " . self::live_sql() . " ORDER BY character_name ASC LIMIT %d",
                 $args
             ) );
         }
@@ -304,7 +363,7 @@ class OAT_Character {
         }
 
         return $wpdb->get_results( $wpdb->prepare(
-            "SELECT * FROM {$table} WHERE player_email = %s AND character_name LIKE %s ORDER BY character_name ASC LIMIT %d",
+            "SELECT * FROM {$table} WHERE player_email = %s AND character_name LIKE %s AND " . self::live_sql() . " ORDER BY character_name ASC LIMIT %d",
             $user->user_email,
             $like,
             $limit
@@ -339,7 +398,7 @@ class OAT_Character {
 
         if ( $new_email && $new_email !== $old_email ) {
             return (int) $wpdb->query( $wpdb->prepare(
-                "UPDATE {$table} SET wp_user_id = %d, player_email = %s, updated_at = %d WHERE player_email = %s",
+                "UPDATE {$table} SET wp_user_id = %d, player_email = %s, updated_at = %d WHERE merged_into_id IS NULL AND player_email = %s",
                 $new_wp_user_id,
                 $new_email,
                 $now,
@@ -348,7 +407,7 @@ class OAT_Character {
         }
 
         return (int) $wpdb->query( $wpdb->prepare(
-            "UPDATE {$table} SET wp_user_id = %d, updated_at = %d WHERE player_email = %s",
+            "UPDATE {$table} SET wp_user_id = %d, updated_at = %d WHERE merged_into_id IS NULL AND player_email = %s",
             $new_wp_user_id,
             $now,
             $old_email
